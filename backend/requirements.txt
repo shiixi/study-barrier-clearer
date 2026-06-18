@@ -1,5 +1,2 @@
 fastapi
 uvicorn[standard]
-
-#fastapi	写 HTTP 接口，比如 /health、以后 /explain
-#uvicorn[standard]	真正启动本地 Web 服务，让浏览器能访问 127.0.0.1:8765
