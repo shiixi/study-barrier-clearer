@@ -69,3 +69,101 @@ Finished server process
 /explain	POST	解释选中文本里的基础障碍点
 /session	GET	查看本次学习记录
 /summary	POST	生成本次学习总结
+
+## POST /explain 调试
+
+`POST /explain` 用于接收一段选中文本，并返回解释结果。
+
+当前阶段它还是 mock 实现：后端不会真正调用 AI，只会返回一段固定格式的模拟解释。这样做是为了先验证请求和响应格式是否正确。
+
+## /explain 请求示例
+
+请求地址：
+
+http://127.0.0.1:8765/explain
+请求方法：
+POST
+请求体示例：
+{
+  "page_title": "linear algebra notes",
+  "page_url": "https://example.com/linear-algebra",
+  "selected_text": "Matrix multiplication can be viewed as composition of linear transformations.",
+  "user_level": "college student",
+  "mode": "basic explanation"
+}
+PowerShell 测试 /explain
+推荐用 PowerShell 的 Invoke-RestMethod 测试复杂 JSON 请求。
+$body = @{
+  page_title = "linear algebra notes"
+  page_url = "https://example.com/linear-algebra"
+  selected_text = "Matrix multiplication can be viewed as composition of linear transformations."
+  user_level = "college student"
+  mode = "basic explanation"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8765/explain" `
+  -Method POST `
+  -ContentType "application/json" `
+  -Body $body
+如果请求成功，应该返回包含这些字段的结果：
+字段	含义
+answer	后端返回的解释文本
+key_points	关键点列表
+cached	是否命中缓存，当前 mock 阶段固定为 false
+
+测试缺少 selected_text 的错误情况
+selected_text 是必填字段。如果请求体里没有它，FastAPI 会返回校验错误。
+try {
+  $badBody = @{
+    page_title = "linear algebra notes"
+  } | ConvertTo-Json
+
+  Invoke-RestMethod `
+    -Uri "http://127.0.0.1:8765/explain" `
+    -Method POST `
+    -ContentType "application/json" `
+    -Body $badBody
+} catch {
+  $_.ErrorDetails.Message
+}
+期望看到类似：
+{
+  "detail": [
+    {
+      "type": "missing",
+      "loc": ["body", "selected_text"],
+      "msg": "Field required"
+    }
+  ]
+}
+这说明 Pydantic 请求校验正在生效。
+Git Bash 中测试中文 JSON 的问题
+在 Git Bash 里直接粘贴包含中文的 JSON，有时会出现请求体解析失败：
+{"detail":"There was an error parsing the body"}
+这通常不是后端接口逻辑错误，而是命令行里的引号、转义或编码导致请求体不是合法 JSON。
+当前建议：
+场景	推荐方式
+简单测试 /health	Git Bash 或 PowerShell 都可以
+测试复杂 JSON	优先用 PowerShell
+测试中文 JSON	优先用浏览器 /docs 页面
+后续真实前端联调	用浏览器扩展的 fetch 请求
+
+PowerShell 中文输出乱码
+PowerShell 里有时会把后端返回的中文显示成乱码，例如：
+è¿æ¯ä¸ä¸ªæ¨¡æè§£...
+如果浏览器里的 /docs 页面能正常显示中文，通常说明后端返回本身没有坏，只是 PowerShell 显示编码问题。
+这个问题暂时不影响后端开发。
+FastAPI /docs 页面没有及时显示新接口
+如果已经在 main.py 里新增接口，但 /docs 页面没看到，可以按顺序排查：
+步骤	操作
+1	确认地址是 http://127.0.0.1:8765/docs
+2	按 Ctrl+F5 强制刷新
+3	打开 http://127.0.0.1:8765/openapi.json 搜索接口路径
+4	如果仍然没有，重启 uvicorn
+5	再重新打开 /docs
+
+当前已经确认 /docs 中可以看到：
+方法	路径
+GET	/health
+POST	/explain
