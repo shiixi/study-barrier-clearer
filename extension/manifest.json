@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Study Barrier Clearer",
+  "version": "0.1.0",
+  "description": "A small study helper panel for clearing learning barriers on static pages.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "floating.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
