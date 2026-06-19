@@ -35,7 +35,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 async function requestExplanation(payload) {
-  const response = await fetch(`${DEFAULT_BACKEND_URL}/explain`, {
+  const response = await fetchBackend("/explain", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -52,7 +52,7 @@ async function requestExplanation(payload) {
 }
 
 async function requestSession() {
-  const response = await fetch(`${DEFAULT_BACKEND_URL}/session`);
+  const response = await fetchBackend("/session");
 
   if (!response.ok) {
     const errorText = await response.text();
@@ -60,4 +60,16 @@ async function requestSession() {
   }
 
   return response.json();
+}
+
+async function fetchBackend(path, options) {
+  try {
+    return await fetch(`${DEFAULT_BACKEND_URL}${path}`, options);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Cannot reach local backend at ${DEFAULT_BACKEND_URL}. ` +
+        `Start the FastAPI server and try again. Detail: ${detail}`,
+    );
+  }
 }

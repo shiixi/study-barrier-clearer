@@ -39,7 +39,13 @@ function initPanel() {
 }
 
 function rememberSelection() {
-  const selectedText = window.getSelection()?.toString().trim() ?? "";
+  const selection = window.getSelection();
+
+  if (!selection || doesSelectionTouchPanel(selection)) {
+    return;
+  }
+
+  const selectedText = selection.toString().trim();
 
   if (!selectedText) {
     return;
@@ -48,6 +54,29 @@ function rememberSelection() {
   lastSelectedText = selectedText;
   setText("selection-preview", compactText(selectedText));
   setStatus("Text selected");
+}
+
+function doesSelectionTouchPanel(selection) {
+  const panel = document.getElementById(PANEL_ID);
+
+  if (!panel || selection.rangeCount === 0) {
+    return false;
+  }
+
+  for (let index = 0; index < selection.rangeCount; index += 1) {
+    const range = selection.getRangeAt(index);
+
+    if (
+      panel.contains(range.commonAncestorContainer) ||
+      panel.contains(range.startContainer) ||
+      panel.contains(range.endContainer) ||
+      range.intersectsNode(panel)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 async function explainSelection() {
