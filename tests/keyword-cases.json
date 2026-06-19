@@ -1,0 +1,263 @@
+[
+  {
+    "id": "pytorch_tensor_float",
+    "input_text": "在 PyTorch 中，将张量转为浮点数类型非常简单，主要有 3 种写法，其中第一种最常用。",
+    "expected_terms": [
+      "张量",
+      "浮点数",
+      "PyTorch"
+    ],
+    "bad_terms": [
+      "将张量",
+      "数类型",
+      "种写法",
+      "点数类型",
+      "转为浮点数"
+    ],
+    "notes": "编程学习场景中，优先提取独立概念，避免动宾短语和错切片。"
+  },
+  {
+    "id": "math_physics_balanced",
+    "input_text": "前半段介绍矩阵乘法和线性变换，中间提到量子纠缠，后半段又出现傅里叶变换和梯度下降。",
+    "expected_terms": [
+      "矩阵乘法",
+      "线性变换",
+      "量子纠缠",
+      "傅里叶变换",
+      "梯度下降"
+    ],
+    "bad_terms": [
+      "前半段",
+      "后半段",
+      "中间",
+      "介绍",
+      "提到",
+      "出现"
+    ],
+    "notes": "需要从全文均匀抽取高价值大学知识术语。"
+  },
+  {
+    "id": "generic_terms_should_drop",
+    "input_text": "这个概念涉及定理、公式和算法，但这些词本身不应该被检索。",
+    "expected_terms": [],
+    "bad_terms": [
+      "概念",
+      "定理",
+      "公式",
+      "算法"
+    ],
+    "notes": "过于宏观的泛词不应被当作快速学习关键词。"
+  },
+  {
+    "id": "broken_slice_filter",
+    "input_text": "量子纠缠和傅里叶变换常用于物理测量，别切出于物理、理测量、觉图。",
+    "expected_terms": [
+      "量子纠缠",
+      "傅里叶变换",
+      "物理测量"
+    ],
+    "bad_terms": [
+      "于物理",
+      "理测量",
+      "觉图"
+    ],
+    "notes": "重点防止中文错切片进入搜索候选。"
+  },
+  {
+    "id": "college_math_terms",
+    "input_text": "线性代数里，特征值、特征向量、线性无关和矩阵秩经常一起出现在向量空间的问题里。",
+    "expected_terms": [
+      "线性代数",
+      "特征值",
+      "特征向量",
+      "向量空间"
+    ],
+    "bad_terms": [
+      "问题",
+      "经常",
+      "一起"
+    ],
+    "notes": "大学数学语料要偏向可独立搜索的课程术语。"
+  },
+  {
+    "id": "computer_science_terms",
+    "input_text": "操作系统课程里，进程、线程、死锁、虚拟内存和调度算法都是理解并发模型的基础。",
+    "expected_terms": [
+      "操作系统",
+      "进程",
+      "线程",
+      "死锁"
+    ],
+    "bad_terms": [
+      "课程",
+      "基础",
+      "理解"
+    ],
+    "notes": "计算机课程中应优先保留专业实体。"
+  },
+  {
+    "id": "deepseek_python_function_basics",
+    "input_text": "python怎么定义函数，def关键字、参数列表、返回值和文档字符串分别是什么意思？",
+    "expected_terms": [
+      "python",
+      "def",
+      "参数列表",
+      "返回值",
+      "文档字符串"
+    ],
+    "bad_terms": [
+      "怎么定义",
+      "分别",
+      "意思"
+    ],
+    "notes": "DeepSeek分享记录：Python函数定义基础。"
+  },
+  {
+    "id": "deepseek_python_init_self_super",
+    "input_text": "Python类里面的__init__是什么？它和self、实例属性、super().__init__有什么关系？",
+    "expected_terms": [
+      "Python",
+      "__init__",
+      "self",
+      "实例属性",
+      "super().__init__"
+    ],
+    "bad_terms": [
+      "什么关系",
+      "Python self",
+      "Python self super"
+    ],
+    "notes": "DeepSeek分享记录：面向对象初始化方法。"
+  },
+  {
+    "id": "deepseek_python_print_newline",
+    "input_text": "python怎么输出换行符？print函数里的转义字符\\n和sep参数怎么用？",
+    "expected_terms": [
+      "python",
+      "print",
+      "换行符",
+      "转义字符",
+      "sep参数"
+    ],
+    "bad_terms": [
+      "怎么输出",
+      "怎么用",
+      "python print n"
+    ],
+    "notes": "DeepSeek分享记录：print换行和sep参数。"
+  },
+  {
+    "id": "deepseek_pytorch_tensor_scalar_output",
+    "input_text": "PyTorch张量总输出tensor，能不能只输出数字？什么时候用.item()，什么时候用tolist()？",
+    "expected_terms": [
+      "PyTorch",
+      "张量",
+      "tensor.item",
+      "tolist"
+    ],
+    "bad_terms": [
+      "总输出",
+      "只输出数字",
+      "什么时候"
+    ],
+    "notes": "DeepSeek分享记录：张量转Python标量或列表。"
+  },
+  {
+    "id": "deepseek_torch_numel_integer_index",
+    "input_text": "for i in range(torch.numel(X))遍历张量元素，X[i/3][i%3]为什么不对？整数索引和torch.numel怎么改？",
+    "expected_terms": [
+      "torch.numel",
+      "张量",
+      "整数索引"
+    ],
+    "bad_terms": [
+      "为什么不对",
+      "怎么改"
+    ],
+    "notes": "DeepSeek分享记录：PyTorch张量遍历和索引。"
+  },
+  {
+    "id": "deepseek_numpy_tensor_difference",
+    "input_text": "torch张量和numpy数组的区别是什么？Tensor和ndarray在GPU、自动求导、共享内存上有什么差异？",
+    "expected_terms": [
+      "张量",
+      "NumPy数组",
+      "Tensor",
+      "ndarray",
+      "GPU",
+      "自动求导",
+      "共享内存"
+    ],
+    "bad_terms": [
+      "区别是什么",
+      "什么差异"
+    ],
+    "notes": "DeepSeek分享记录：Tensor和ndarray对比。"
+  },
+  {
+    "id": "deepseek_pandas_preprocessing",
+    "input_text": "Pandas数据预处理里，data.iloc切分特征和标签，fillna用均值填充缺失值，get_dummies做独热编码。",
+    "expected_terms": [
+      "Pandas",
+      "数据预处理",
+      "data.iloc",
+      "fillna",
+      "缺失值",
+      "get_dummies",
+      "独热编码"
+    ],
+    "bad_terms": [
+      "切分特征",
+      "用均值",
+      "做独热编"
+    ],
+    "notes": "DeepSeek分享记录：Pandas缺失值处理和独热编码。"
+  },
+  {
+    "id": "deepseek_pandas_missing_column",
+    "input_text": "怎么删除缺失值最多的列？Pandas里可以用isna、sum、idxmax和drop删除这一列。",
+    "expected_terms": [
+      "缺失值",
+      "Pandas",
+      "isna",
+      "idxmax",
+      "drop"
+    ],
+    "bad_terms": [
+      "怎么删除",
+      "这一列"
+    ],
+    "notes": "DeepSeek分享记录：删除缺失值最多的列。"
+  },
+  {
+    "id": "deepseek_norm_reduction_axes",
+    "input_text": "范数可以理解成向量的长度吗？形状为(2,3,4)的张量在dim=0、dim=1、dim=2上求和输出什么形状？",
+    "expected_terms": [
+      "范数",
+      "向量",
+      "张量",
+      "dim"
+    ],
+    "bad_terms": [
+      "理解成向",
+      "什么形状"
+    ],
+    "notes": "DeepSeek分享记录：范数和张量维度缩减。"
+  },
+  {
+    "id": "deepseek_torch_linalg_norm_dtype",
+    "input_text": "torch.linalg.norm和torch.norm有什么区别？torch.arange生成整数张量，linalg.norm需要先d.float()。",
+    "expected_terms": [
+      "torch.linalg.norm",
+      "torch.norm",
+      "torch.arange",
+      "整数张量",
+      "d.float"
+    ],
+    "bad_terms": [
+      "什么区别",
+      "linalg.norm"
+    ],
+    "notes": "DeepSeek分享记录：linalg.norm、旧torch.norm和dtype问题。"
+  }
+]
