@@ -13,11 +13,10 @@ def generate_mock_explanation(request: ExplainRequest) -> ExplainResponse:
 
     response = ExplainResponse(
         answer=(
-            f"This is a mock explanation. The selected text is: {preview}\n\n"
-            "The real AI explanation feature will be connected later. "
-            "This endpoint is currently used to verify the JSON communication format."
+            f"这是一个临时解释结果。你选中的内容是：{preview}\n\n"
+            "真实 AI 解释功能会后续接入。当前接口主要用于验证浏览器扩展和本地后端的通信流程。"
         ),
-        key_points=["mock explanation", "API test", request.mode],
+        key_points=["临时解释", "接口测试", request.mode],
         cached=False,
     )
 

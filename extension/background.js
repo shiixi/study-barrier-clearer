@@ -45,7 +45,7 @@ async function requestExplanation(payload) {
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Backend returned ${response.status}: ${errorText}`);
+    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
   }
 
   return response.json();
@@ -56,7 +56,7 @@ async function requestSession() {
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Backend returned ${response.status}: ${errorText}`);
+    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
   }
 
   return response.json();
@@ -68,8 +68,8 @@ async function fetchBackend(path, options) {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `Cannot reach local backend at ${DEFAULT_BACKEND_URL}. ` +
-        `Start the FastAPI server and try again. Detail: ${detail}`,
+      `无法连接本地后端 ${DEFAULT_BACKEND_URL}。` +
+        `请先启动 FastAPI 后端后再试。详情：${detail}`,
     );
   }
 }

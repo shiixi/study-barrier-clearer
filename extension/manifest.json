@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Study Barrier Clearer",
+  "name": "实时辅学",
   "version": "0.1.0",
-  "description": "A small study helper panel for clearing learning barriers on static pages.",
+  "description": "网页选中文本后的本地辅学浮窗。",
   "permissions": [
     "storage"
   ],
