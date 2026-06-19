@@ -1,6 +1,11 @@
 const PANEL_ID = "sbc-floating-panel";
+const PANEL_LAYOUT_STORAGE_KEY = "sbcPanelLayout";
+const PANEL_EDGE_MARGIN = 8;
+const PANEL_MIN_WIDTH = 280;
+const PANEL_MIN_HEIGHT = 260;
 const RESULT_EMPTY_TEXT = "\u9009\u4e2d\u7f51\u9875\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u9884\u89c8\u3002";
 const STUDY_TERM_LIMIT = 8;
+const MAX_STUDY_CANDIDATE_SCORE = 6;
 const EXACT_TEXT_LIMIT = 48;
 const DEFAULT_STUDY_LINKS_ENABLED = true;
 
@@ -123,6 +128,135 @@ const CHINESE_TERM_ENDINGS = new Set([
   "\u7d22",
 ]);
 
+const CHINESE_SPECIALIZED_ENDINGS = new Set([
+  "\u9635",
+  "\u5411",
+  "\u7fa4",
+  "\u57df",
+  "\u73af",
+  "\u6838",
+  "\u6808",
+  "\u5806",
+  "\u6811",
+  "\u56fe",
+  "\u8868",
+  "\u94fe",
+  "\u6808",
+  "\u7801",
+  "\u7a0b",
+  "\u5668",
+  "\u673a",
+  "\u7edf",
+  "\u7ed3",
+  "\u6784",
+  "\u6001",
+  "\u6027",
+  "\u7387",
+  "\u503c",
+  "\u91cf",
+  "\u6570",
+  "\u5143",
+  "\u5b50",
+  "\u7c7b",
+  "\u578b",
+  "\u5f0f",
+  "\u6cd5",
+  "\u8bba",
+  "\u5b66",
+  "\u8c31",
+  "\u7a7a",
+  "\u95f4",
+  "\u7ef4",
+  "\u5ea6",
+  "\u8def",
+  "\u7531",
+  "\u7ebf",
+  "\u7a0b",
+  "\u7f16",
+  "\u8bd1",
+  "\u62bd",
+  "\u8c61",
+  "\u91cf",
+  "\u5b50",
+  "\u7ea0",
+  "\u7f20",
+  "\u5085",
+  "\u91cc",
+  "\u53f6",
+  "\u53d8",
+  "\u6362",
+  "\u7269",
+  "\u7406",
+  "\u6d4b",
+  "\u7f29",
+  "\u79ef",
+  "\u5377",
+  "\u6c60",
+  "\u6ce2",
+  "\u7c92",
+  "\u4f18",
+  "\u5316",
+  "\u56de",
+  "\u5f52",
+  "\u6b63",
+  "\u5219",
+  "\u8fc7",
+  "\u62df",
+]);
+
+const CHINESE_SPECIALIZED_MARKERS = new Set([
+  "\u77e9",
+  "\u5411",
+  "\u5f20",
+  "\u6808",
+  "\u5806",
+  "\u6811",
+  "\u56fe",
+  "\u94fe",
+  "\u6807",
+  "\u6307",
+  "\u5f15",
+  "\u9012",
+  "\u5f52",
+  "\u95ed",
+  "\u5305",
+  "\u7ebf",
+  "\u7a0b",
+  "\u8fdb",
+  "\u534f",
+  "\u9501",
+  "\u6b7b",
+  "\u5f02",
+  "\u6b65",
+  "\u539f",
+  "\u578b",
+  "\u54cd",
+  "\u5e94",
+  "\u7f16",
+  "\u8bd1",
+  "\u79bb",
+  "\u6563",
+  "\u6982",
+  "\u7387",
+  "\u79ef",
+  "\u5fae",
+  "\u5bfc",
+  "\u6781",
+  "\u9650",
+  "\u7279",
+  "\u5f81",
+  "\u7ef4",
+  "\u5ea6",
+  "\u7fa4",
+  "\u57df",
+  "\u73af",
+  "\u6838",
+  "\u8c31",
+  "\u71b5",
+  "\u68af",
+  "\u5ea6",
+]);
+
 const CHINESE_BAD_EDGE_CHARS = new Set([
   "\u7684",
   "\u4e86",
@@ -164,6 +298,15 @@ const CHINESE_BAD_EDGE_CHARS = new Set([
   "\u7b2c",
   "\u4e3b",
   "\u8981",
+  "\u4ecb",
+  "\u7ecd",
+  "\u6bb5",
+  "\u63d0",
+  "\u5230",
+  "\u51fa",
+  "\u73b0",
+  "\u522b",
+  "\u5207",
   "\u5417",
   "\u5462",
   "\u554a",
@@ -175,6 +318,7 @@ const CHINESE_WEAK_TERMS = new Set([
   "\u4e0a\u9762",
   "\u4e0b\u9762",
   "\u4e0d\u662f",
+  "\u4e13\u4e1a",
   "\u4e3a\u4ec0\u4e48",
   "\u4e4b\u524d",
   "\u4e4b\u540e",
@@ -188,6 +332,24 @@ const CHINESE_WEAK_TERMS = new Set([
   "\u5176\u4e2d",
   "\u5173\u4e8e",
   "\u53ef\u4ee5",
+  "\u516c\u5f0f",
+  "\u5b9a\u7406",
+  "\u6982\u5ff5",
+  "\u539f\u7406",
+  "\u7b97\u6cd5",
+  "\u51fd\u6570",
+  "\u53d8\u91cf",
+  "\u5bf9\u8c61",
+  "\u533a\u522b",
+  "\u8054\u7cfb",
+  "\u8bc1\u660e",
+  "\u5b9a\u4e49",
+  "\u80cc\u666f",
+  "\u7528\u6cd5",
+  "\u4f8b\u5b50",
+  "\u540d\u8bcd",
+  "\u672f\u8bed",
+  "\u5355\u8bcd",
   "\u56e0\u4e3a",
   "\u5982\u4f55",
   "\u5982\u679c",
@@ -217,6 +379,13 @@ const CHINESE_WEAK_TERMS = new Set([
   "\u8fd9\u4e9b",
   "\u8fdb\u884c",
   "\u901a\u8fc7",
+  "\u4ecb\u7ecd",
+  "\u63d0\u5230",
+  "\u51fa\u73b0",
+  "\u522b\u5207",
+  "\u524d\u534a\u6bb5",
+  "\u540e\u534a\u6bb5",
+  "\u4e2d\u95f4",
   "\u90a3\u4e2a",
   "\u90a3\u4e9b",
 ]);
@@ -225,19 +394,12 @@ const CHINESE_CORE_NOUNS = new Set([
   "\u5f20\u91cf",
   "\u77e9\u9635",
   "\u5411\u91cf",
-  "\u51fd\u6570",
-  "\u53d8\u91cf",
-  "\u5bf9\u8c61",
   "\u6307\u9488",
   "\u5f15\u7528",
   "\u8fdb\u7a0b",
   "\u7ebf\u7a0b",
   "\u534f\u7a0b",
   "\u95ed\u5305",
-  "\u7b97\u6cd5",
-  "\u6982\u5ff5",
-  "\u5b9a\u7406",
-  "\u516c\u5f0f",
 ]);
 
 const CHINESE_TYPE_NOUNS = new Set([
@@ -256,6 +418,14 @@ const CHINESE_TYPE_NOUNS = new Set([
 ]);
 
 const CHINESE_SPLIT_WORDS = [
+  "\u524d\u534a\u6bb5",
+  "\u540e\u534a\u6bb5",
+  "\u4e2d\u95f4",
+  "\u4ecb\u7ecd",
+  "\u63d0\u5230",
+  "\u51fa\u73b0",
+  "\u522b\u5207\u51fa",
+  "\u522b\u5207",
   "\u8f6c\u4e3a",
   "\u975e\u5e38",
   "\u6700\u5e38\u7528",
@@ -302,27 +472,16 @@ const CHINESE_SPLIT_WORDS = [
 ];
 
 const CHINESE_STUDY_TERMS = [
-  "\u5173\u952e\u8bcd",
-  "\u51fa\u5904",
-  "\u6765\u6e90",
-  "\u5b9a\u4e49",
-  "\u80cc\u666f",
-  "\u7528\u6cd5",
-  "\u4f8b\u5b50",
-  "\u5185\u5bb9",
-  "\u6bb5\u843d",
-  "\u6587\u672c",
-  "\u516c\u5f0f",
-  "\u5b9a\u7406",
-  "\u6982\u5ff5",
-  "\u539f\u7406",
-  "\u533a\u522b",
-  "\u8054\u7cfb",
-  "\u8bc1\u660e",
   "\u7ed3\u5408\u5f8b",
-  "\u7b97\u6cd5",
-  "\u51fd\u6570",
-  "\u53d8\u91cf",
+  "\u91cf\u5b50\u7ea0\u7f20",
+  "\u5085\u91cc\u53f6\u53d8\u6362",
+  "\u7269\u7406\u6d4b\u91cf",
+  "\u5377\u79ef",
+  "\u6c60\u5316",
+  "\u56de\u5f52",
+  "\u6b63\u5219\u5316",
+  "\u8fc7\u62df\u5408",
+  "\u68af\u5ea6\u4e0b\u964d",
   "\u5f20\u91cf",
   "\u6d6e\u70b9\u6570",
   "\u6574\u6570",
@@ -336,21 +495,9 @@ const CHINESE_STUDY_TERMS = [
   "\u96c6\u5408",
   "\u6570\u636e\u7c7b\u578b",
   "\u5f20\u91cf\u7c7b\u578b",
-  "\u5bf9\u8c61",
-  "\u7f51\u9875",
-  "\u63d2\u4ef6",
-  "\u6d6e\u7a97",
-  "\u9009\u4e2d",
-  "\u5212\u53d6",
-  "\u63d0\u53d6",
-  "\u81ea\u52a8\u63d0\u53d6",
   "\u540e\u7aef",
   "\u524d\u7aef",
   "\u6d4f\u89c8\u5668",
-  "\u641c\u7d22",
-  "\u540d\u8bcd",
-  "\u672f\u8bed",
-  "\u5355\u8bcd",
   "\u77e9\u9635\u4e58\u6cd5",
   "\u7ebf\u6027\u53d8\u6362",
   "\u590d\u5408\u51fd\u6570",
@@ -389,9 +536,12 @@ const CHINESE_STUDY_TERMS = [
 let lastSelectedText = "";
 let currentView = "study-links";
 let studyLinksEnabled = DEFAULT_STUDY_LINKS_ENABLED;
+let selectionReadTimer = 0;
 
 initPanel();
-document.addEventListener("selectionchange", rememberSelection);
+document.addEventListener("selectionchange", scheduleRememberSelection);
+document.addEventListener("mouseup", scheduleRememberSelection, true);
+document.addEventListener("keyup", scheduleRememberSelection, true);
 
 function initPanel() {
   if (document.getElementById(PANEL_ID)) {
@@ -402,7 +552,7 @@ function initPanel() {
   panel.id = PANEL_ID;
   panel.innerHTML = `
     <div class="sbc-header">
-      <span class="sbc-title">\u5b9e\u65f6\u8f85\u5b66</span>
+      <span class="sbc-title" data-role="drag-handle">\u5b9e\u65f6\u8f85\u5b66</span>
       <span class="sbc-status" data-role="status">\u5f85\u9009\u4e2d</span>
     </div>
     <button class="sbc-primary" type="button" data-role="explain-button">
@@ -410,6 +560,9 @@ function initPanel() {
     </button>
     <button class="sbc-secondary" type="button" data-role="session-button">
       \u672c\u6b21\u8bb0\u5f55
+    </button>
+    <button class="sbc-secondary" type="button" data-role="paste-button">
+      \u7c98\u8d34\u6587\u672c
     </button>
     <button class="sbc-secondary sbc-toggle-on" type="button" data-role="study-links-button">
       \u5b66\u4e60\u94fe\u63a5\uff1a\u5f00
@@ -419,6 +572,10 @@ function initPanel() {
   `;
 
   document.documentElement.appendChild(panel);
+  restorePanelLayout(panel);
+  enablePanelDrag(panel);
+  enablePanelResize(panel);
+  window.addEventListener("resize", () => keepPanelInViewport(panel));
 
   panel
     .querySelector('[data-role="explain-button"]')
@@ -427,8 +584,16 @@ function initPanel() {
     .querySelector('[data-role="session-button"]')
     .addEventListener("click", loadSession);
   panel
+    .querySelector('[data-role="paste-button"]')
+    .addEventListener("click", showManualTextInput);
+  panel
     .querySelector('[data-role="study-links-button"]')
     .addEventListener("click", toggleStudyLinks);
+}
+
+function scheduleRememberSelection() {
+  clearTimeout(selectionReadTimer);
+  selectionReadTimer = window.setTimeout(rememberSelection, 80);
 }
 
 function rememberSelection() {
@@ -444,9 +609,19 @@ function rememberSelection() {
     return;
   }
 
+  acceptSelectedText(selectedText, "\u5df2\u9009\u4e2d");
+}
+
+function acceptSelectedText(text, statusText) {
+  const selectedText = text.trim();
+
+  if (!selectedText) {
+    return;
+  }
+
   lastSelectedText = selectedText;
   setText("selection-preview", compactText(selectedText));
-  setStatus("\u5df2\u9009\u4e2d");
+  setStatus(statusText);
 
   if (studyLinksEnabled) {
     renderStudyLinksForText(selectedText);
@@ -548,6 +723,7 @@ function renderExplanation(data) {
 
     result.appendChild(list);
   }
+
 }
 
 function loadSession() {
@@ -607,14 +783,21 @@ function renderSession(data) {
   for (const item of latestItems) {
     const listItem = document.createElement("li");
 
+    const button = document.createElement("button");
+    button.className = "sbc-session-item-button";
+    button.type = "button";
+    button.addEventListener("click", () => renderSessionDetail(item, items));
+
     const title = document.createElement("strong");
     title.textContent = compactText(item.selected_text || "\u672a\u547d\u540d\u8bb0\u5f55");
-    listItem.appendChild(title);
+    button.appendChild(title);
 
     const meta = document.createElement("span");
     meta.className = "sbc-session-meta";
     meta.textContent = item.page_title ? `\u9875\u9762\uff1a${item.page_title}` : "\u9875\u9762\u6807\u9898\u4e0d\u53ef\u7528";
-    listItem.appendChild(meta);
+    button.appendChild(meta);
+
+    listItem.appendChild(button);
 
     list.appendChild(listItem);
   }
@@ -622,18 +805,111 @@ function renderSession(data) {
   result.appendChild(list);
 }
 
+function renderSessionDetail(item, allItems) {
+  const result = getRoleElement("result");
+  const keyPoints = Array.isArray(item.key_points) ? item.key_points : [];
+
+  result.textContent = "";
+  setStatus("\u8bb0\u5f55\u8be6\u60c5");
+  currentView = "session-detail";
+
+  const backButton = document.createElement("button");
+  backButton.className = "sbc-inline-button";
+  backButton.type = "button";
+  backButton.textContent = "\u8fd4\u56de\u8bb0\u5f55";
+  backButton.addEventListener("click", () =>
+    renderSession({
+      items: allItems,
+      total: allItems.length,
+    }),
+  );
+  result.appendChild(backButton);
+
+  const title = document.createElement("p");
+  title.className = "sbc-session-detail-title";
+  title.textContent = compactText(item.selected_text || "\u672a\u547d\u540d\u8bb0\u5f55");
+  result.appendChild(title);
+
+  const meta = document.createElement("p");
+  meta.className = "sbc-session-meta";
+  meta.textContent = item.page_title ? `\u9875\u9762\uff1a${item.page_title}` : "\u9875\u9762\u6807\u9898\u4e0d\u53ef\u7528";
+  result.appendChild(meta);
+
+  const answer = document.createElement("p");
+  answer.className = "sbc-answer";
+  answer.textContent = item.answer || "\u8fd9\u6761\u8bb0\u5f55\u6ca1\u6709\u89e3\u91ca\u5185\u5bb9\u3002";
+  result.appendChild(answer);
+
+  if (keyPoints.length > 0) {
+    const list = document.createElement("ul");
+    list.className = "sbc-key-points";
+
+    for (const point of keyPoints) {
+      const listItem = document.createElement("li");
+      listItem.textContent = point;
+      list.appendChild(listItem);
+    }
+
+    result.appendChild(list);
+  }
+
+  renderStudyLinksSection(result, item.selected_text || "", {
+    includeExactSearch: true,
+    titleText: "\u8fd9\u6761\u8bb0\u5f55\u7684\u5173\u952e\u8bcd\u548c\u7f51\u5740",
+    emptyText: "\u8fd9\u6761\u8bb0\u5f55\u6682\u65f6\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u5173\u952e\u8bcd\u3002",
+  });
+}
+
+function showManualTextInput() {
+  const result = getRoleElement("result");
+
+  result.textContent = "";
+  setStatus("\u7c98\u8d34\u6587\u672c");
+  currentView = "manual-input";
+
+  const note = document.createElement("p");
+  note.className = "sbc-study-summary";
+  note.textContent = "\u5982\u679c PDF \u91cc\u7684\u5212\u53d6\u65e0\u6cd5\u81ea\u52a8\u8bc6\u522b\uff0c\u5148\u590d\u5236\u6587\u5b57\uff0c\u518d\u7c98\u8d34\u5230\u8fd9\u91cc\u3002";
+  result.appendChild(note);
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "sbc-manual-input";
+  textarea.placeholder = "\u5728\u8fd9\u91cc\u7c98\u8d34\u4ece PDF \u6216\u7f51\u9875\u590d\u5236\u7684\u6587\u5b57";
+  textarea.rows = 5;
+  result.appendChild(textarea);
+
+  const actions = document.createElement("div");
+  actions.className = "sbc-inline-actions";
+
+  const useButton = document.createElement("button");
+  useButton.className = "sbc-inline-button";
+  useButton.type = "button";
+  useButton.textContent = "\u4f7f\u7528\u8fd9\u6bb5\u6587\u5b57";
+  useButton.addEventListener("click", () => {
+    const manualText = textarea.value.trim();
+
+    if (!manualText) {
+      setStatus("\u672a\u8f93\u5165");
+      return;
+    }
+
+    acceptSelectedText(manualText, "\u5df2\u7c98\u8d34");
+  });
+
+  actions.appendChild(useButton);
+  result.appendChild(actions);
+  textarea.focus();
+}
+
 function toggleStudyLinks() {
   studyLinksEnabled = !studyLinksEnabled;
   updateStudyLinksToggle();
 
   if (!studyLinksEnabled) {
-    setStatus("\u94fe\u63a5\u5173\u95ed");
     currentView = "idle";
     setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5173\u95ed\u3002\u518d\u6b21\u70b9\u51fb\u6309\u94ae\u53ef\u91cd\u65b0\u5f00\u542f\u81ea\u52a8\u63d0\u53d6\u3002");
     return;
   }
-
-  setStatus("\u94fe\u63a5\u5f00\u542f");
 
   if (lastSelectedText.trim()) {
     renderStudyLinksForText(lastSelectedText);
@@ -651,24 +927,34 @@ function updateStudyLinksToggle() {
 
 function renderStudyLinksForText(selectedText) {
   const result = getRoleElement("result");
-  const terms = extractStudyTerms(selectedText);
-  const exactSearchText = buildExactSearchText(selectedText);
 
   result.textContent = "";
+  renderStudyLinksSection(result, selectedText, {
+    includeExactSearch: true,
+    titleText: "\u53ef\u80fd\u9700\u8981\u67e5\u8be2\u7684\u8bcd\u6761",
+    emptyText: "\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\u3002\u53ef\u4ee5\u6362\u4e00\u6bb5\u66f4\u77ed\u7684\u5173\u952e\u8bcd\u6216\u53e5\u5b50\u3002",
+    exactFallbackText: "\u672a\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\uff0c\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002",
+  });
+  currentView = "study-links";
+}
+
+function renderStudyLinksSection(result, selectedText, options = {}) {
+  const terms = extractStudyTerms(selectedText);
+  const exactSearchText = options.includeExactSearch
+    ? buildExactSearchText(selectedText)
+    : "";
 
   const summary = document.createElement("p");
   summary.className = "sbc-study-summary";
   summary.textContent =
     terms.length > 0
-      ? "\u53ef\u80fd\u9700\u8981\u67e5\u8be2\u7684\u8bcd\u6761"
+      ? options.titleText || "\u53ef\u80fd\u9700\u8981\u67e5\u8be2\u7684\u8bcd\u6761"
       : exactSearchText
-        ? "\u672a\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\uff0c\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002"
-      : "\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\u3002\u53ef\u4ee5\u6362\u4e00\u6bb5\u66f4\u77ed\u7684\u5173\u952e\u8bcd\u6216\u53e5\u5b50\u3002";
+        ? options.exactFallbackText || "\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002"
+      : options.emptyText || "\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\u3002";
   result.appendChild(summary);
 
   if (terms.length === 0 && !exactSearchText) {
-    setStatus("\u65e0\u8bcd\u6761");
-    currentView = "study-links";
     return;
   }
 
@@ -707,9 +993,6 @@ function renderStudyLinksForText(selectedText) {
 
     result.appendChild(list);
   }
-
-  setStatus(terms.length > 0 ? "\u5b66\u4e60\u94fe\u63a5" : "\u539f\u6587\u641c\u7d22");
-  currentView = "study-links";
 }
 
 function renderStudyTerm(term) {
@@ -734,61 +1017,107 @@ function renderStudyTerm(term) {
 
 function extractStudyTerms(text) {
   const normalizedText = text.replace(/\s+/g, " ");
-  const candidates = [
-    ...extractChineseTerms(normalizedText),
-    ...extractCodeTerms(normalizedText),
-    ...extractShortTextTerms(normalizedText),
-    ...extractPhraseTerms(normalizedText),
-    ...extractSingleWordTerms(normalizedText),
-  ];
+  const candidates = collectStudyCandidates(normalizedText);
   const seen = new Set();
-  const terms = [];
+  const accepted = [];
 
   for (const candidate of candidates) {
-    const term = normalizeTerm(candidate);
+    const term = normalizeTerm(candidate.term);
     const key = term.toLowerCase();
 
-    if (!term || seen.has(key) || isWeakTerm(term)) {
+    if (
+      !term ||
+      seen.has(key) ||
+      isWeakTerm(term) ||
+      !isIndependentStudyConcept(term)
+    ) {
       continue;
     }
 
     seen.add(key);
-    terms.push(term);
+    accepted.push({
+      ...candidate,
+      term,
+      score: getCandidateScore(term, candidate),
+    });
   }
 
-  return sortStudyTerms(removeNestedLooseChineseTerms(terms)).slice(
-    0,
-    STUDY_TERM_LIMIT,
+  return selectBalancedStudyTerms(removeBrokenChineseSlices(accepted)).map(
+    (candidate) => candidate.term,
   );
 }
 
-function extractChineseTerms(text) {
-  const knownTerms = CHINESE_STUDY_TERMS.filter((term) => text.includes(term));
-  const matches = text.match(/[\u4e00-\u9fffA-Za-z0-9_+-]{2,}/g) ?? [];
-  const looseTerms = matches
-    .filter((term) => /[\u4e00-\u9fff]/.test(term))
-    .flatMap((term) => buildChineseCandidates(term));
+function collectStudyCandidates(text) {
+  return [
+    ...extractChineseTermCandidates(text),
+    ...extractCodeTermCandidates(text),
+    ...extractShortTextTermCandidates(text),
+    ...extractTechnicalPhraseCandidates(text),
+    ...extractSingleWordTermCandidates(text),
+  ];
+}
+
+function extractChineseTermCandidates(text) {
+  const knownTerms = [];
+
+  for (const term of CHINESE_STUDY_TERMS) {
+    for (const range of findAllTermRanges(text, term)) {
+      knownTerms.push({
+        term,
+        start: range.start,
+        end: range.end,
+        source: "known-chinese",
+      });
+    }
+  }
+
+  const looseTerms = [];
+
+  for (const match of text.matchAll(/[\u4e00-\u9fffA-Za-z0-9_+-]{2,}/g)) {
+    const rawTerm = match[0];
+
+    if (!/[\u4e00-\u9fff]/.test(rawTerm)) {
+      continue;
+    }
+
+    for (const candidate of buildChineseCandidates(rawTerm, match.index ?? 0)) {
+      looseTerms.push(candidate);
+    }
+  }
 
   return [...knownTerms, ...looseTerms];
 }
 
-function buildChineseCandidates(term) {
+function buildChineseCandidates(term, baseStart) {
   const candidates = [];
-  const chineseRuns = splitChineseRuns(term);
+  const chineseRuns = splitChineseRuns(term, baseStart);
 
   for (const chineseRun of chineseRuns) {
-    const maxLength = Math.min(5, chineseRun.length);
+    const maxLength = Math.min(5, chineseRun.text.length);
 
-    if (chineseRun.length <= 5 && isUsefulChineseCandidate(chineseRun)) {
-      candidates.push(chineseRun);
+    if (
+      chineseRun.text.length <= 5 &&
+      isUsefulChineseCandidate(chineseRun.text)
+    ) {
+      candidates.push({
+        term: chineseRun.text,
+        start: chineseRun.start,
+        end: chineseRun.end,
+        source: "loose-chinese",
+      });
     }
 
     for (let size = maxLength; size >= 2; size -= 1) {
-      for (let start = 0; start <= chineseRun.length - size; start += 1) {
-        const candidate = chineseRun.slice(start, start + size);
+      for (let start = 0; start <= chineseRun.text.length - size; start += 1) {
+        const candidate = chineseRun.text.slice(start, start + size);
 
         if (isUsefulChineseCandidate(candidate)) {
-          candidates.push(candidate);
+          candidates.push({
+            term: candidate,
+            start: chineseRun.start + start,
+            end: chineseRun.start + start + size,
+            source: "loose-chinese",
+          });
         }
       }
     }
@@ -797,14 +1126,76 @@ function buildChineseCandidates(term) {
   return candidates;
 }
 
-function splitChineseRuns(term) {
-  let normalized = term.replace(/[^\u4e00-\u9fff]+/g, " ");
+function splitChineseRuns(term, baseStart) {
+  const runs = [];
+  let currentText = "";
+  let currentStart = 0;
 
-  for (const splitWord of CHINESE_SPLIT_WORDS) {
-    normalized = normalized.split(splitWord).join(" ");
+  const flush = (index) => {
+    if (currentText.length >= 2) {
+      runs.push({
+        text: currentText,
+        start: baseStart + currentStart,
+        end: baseStart + index,
+      });
+    }
+
+    currentText = "";
+  };
+
+  for (let index = 0; index < term.length; index += 1) {
+    const char = term[index];
+
+    if (!/[\u4e00-\u9fff]/.test(char)) {
+      flush(index);
+      continue;
+    }
+
+    if (!currentText) {
+      currentStart = index;
+    }
+
+    currentText += char;
   }
 
-  return normalized.split(/\s+/).filter((part) => part.length >= 2);
+  flush(term.length);
+
+  let splitRuns = runs;
+
+  for (const splitWord of CHINESE_SPLIT_WORDS) {
+    splitRuns = splitRuns.flatMap((run) => splitChineseRunByWord(run, splitWord));
+  }
+
+  return splitRuns.filter((part) => part.text.length >= 2);
+}
+
+function splitChineseRunByWord(run, splitWord) {
+  const parts = [];
+  let searchStart = 0;
+  let splitIndex = run.text.indexOf(splitWord, searchStart);
+
+  while (splitIndex >= 0) {
+    if (splitIndex > searchStart) {
+      parts.push({
+        text: run.text.slice(searchStart, splitIndex),
+        start: run.start + searchStart,
+        end: run.start + splitIndex,
+      });
+    }
+
+    searchStart = splitIndex + splitWord.length;
+    splitIndex = run.text.indexOf(splitWord, searchStart);
+  }
+
+  if (searchStart < run.text.length) {
+    parts.push({
+      text: run.text.slice(searchStart),
+      start: run.start + searchStart,
+      end: run.end,
+    });
+  }
+
+  return parts;
 }
 
 function isUsefulChineseCandidate(candidate) {
@@ -830,38 +1221,110 @@ function isUsefulChineseCandidate(candidate) {
     return false;
   }
 
-  if (CHINESE_TERM_ENDINGS.has(lastChar)) {
+  if (CHINESE_SPECIALIZED_ENDINGS.has(lastChar) && hasSpecializedChineseMarker(candidate)) {
     return true;
   }
 
-  if (candidate.length === 2 && /[\u91cf\u6570\u503c\u8bcd\u7c7b\u578b\u6cd5]$/.test(candidate)) {
+  if (
+    candidate.length === 2 &&
+    /[\u91cf\u6570\u503c\u7c7b\u578b\u6cd5]$/.test(candidate) &&
+    hasSpecializedChineseMarker(candidate)
+  ) {
     return true;
   }
 
   return false;
 }
 
-function extractCodeTerms(text) {
+function isIndependentStudyConcept(term) {
+  if (looksLikeProgrammingTerm(term)) {
+    return true;
+  }
+
+  if (/^[A-Za-z][A-Za-z-]*$/.test(term)) {
+    return term.length >= 7;
+  }
+
+  if (term.includes(" ")) {
+    return term
+      .split(/\s+/)
+      .some((word) => looksLikeProgrammingTerm(word) || word.length >= 7);
+  }
+
+  if (!/^[\u4e00-\u9fff]+$/.test(term)) {
+    return true;
+  }
+
+  if (
+    CHINESE_CORE_NOUNS.has(term) ||
+    CHINESE_TYPE_NOUNS.has(term) ||
+    isKnownChineseStudyTerm(term)
+  ) {
+    return true;
+  }
+
+  if (term.length < 3 || term.length > 6) {
+    return false;
+  }
+
+  if (!hasSpecializedChineseMarker(term)) {
+    return false;
+  }
+
+  if (!CHINESE_SPECIALIZED_ENDINGS.has(term[term.length - 1])) {
+    return false;
+  }
+
+  return !looksLikeBrokenChineseTerm(term);
+}
+
+function hasSpecializedChineseMarker(term) {
+  return [...term].some((char) => CHINESE_SPECIALIZED_MARKERS.has(char));
+}
+
+function looksLikeBrokenChineseTerm(term) {
   return (
-    text.match(
-      /\b(?:[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]?[a-z]+[A-Z][A-Za-z]*|[A-Z]{2,})\b/g,
-    ) ?? []
+    /^[\u4e8e\u4e0e\u548c\u7684\u4e3a\u5728\u5c06\u628a\u88ab]/.test(term) ||
+    /[\u4e8e\u4e0e\u548c\u7684\u4e3a\u5728\u5c06\u628a\u88ab]$/.test(term) ||
+    /[\u4e8e\u4e0e\u548c\u7684\u4e3a\u5728\u5c06\u628a\u88ab][\u4e00-\u9fff]{1,2}$/.test(term)
   );
 }
 
-function extractShortTextTerms(text) {
-  const matches = text.match(/\b[A-Za-z][A-Za-z-]{2,}\b/g) ?? [];
-
-  return matches.filter((word) => !STOP_WORDS.has(word.toLowerCase()));
+function looksLikeBrokenChineseSlice(candidate) {
+  return (
+    looksLikeBrokenChineseTerm(candidate.term) ||
+    (candidate.source === "loose-chinese" &&
+      containsKnownChineseStudyTerm(candidate.term))
+  );
 }
 
-function extractPhraseTerms(text) {
-  const words = text.match(/\b[A-Za-z][A-Za-z-]*\b/g) ?? [];
+function extractCodeTermCandidates(text) {
+  return collectRegexCandidates(
+    text,
+    /\b(?:[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]?[a-z]+[A-Z][A-Za-z]*|[A-Z]{2,})\b/g,
+    "code",
+  );
+}
+
+function extractShortTextTermCandidates(text) {
+  return collectRegexCandidates(
+    text,
+    /\b[A-Za-z][A-Za-z-]{2,}\b/g,
+    "english-word",
+  ).filter((candidate) => !STOP_WORDS.has(candidate.term.toLowerCase()));
+}
+
+function extractTechnicalPhraseCandidates(text) {
+  const words = collectRegexCandidates(
+    text,
+    /\b[A-Za-z][A-Za-z-]*\b/g,
+    "english-word",
+  );
   const segments = [];
   let currentSegment = [];
 
   for (const word of words) {
-    if (STOP_WORDS.has(word.toLowerCase())) {
+    if (STOP_WORDS.has(word.term.toLowerCase())) {
       if (currentSegment.length > 0) {
         segments.push(currentSegment);
       }
@@ -877,26 +1340,61 @@ function extractPhraseTerms(text) {
     segments.push(currentSegment);
   }
 
-  return segments.flatMap((segment) => buildPhraseCandidates(segment));
+  return segments.flatMap((segment) => buildTechnicalPhraseCandidates(segment));
 }
 
-function buildPhraseCandidates(words) {
+function buildTechnicalPhraseCandidates(words) {
   const phrases = [];
-  const maxPhraseLength = Math.min(4, words.length);
+  const maxPhraseLength = Math.min(3, words.length);
 
   for (let size = 2; size <= maxPhraseLength; size += 1) {
     for (let start = 0; start <= words.length - size; start += 1) {
-      phrases.push(words.slice(start, start + size).join(" "));
+      const phraseWords = words.slice(start, start + size);
+
+      if (phraseWords.some((word) => looksLikeProgrammingTerm(word.term))) {
+        phrases.push({
+          term: phraseWords.map((word) => word.term).join(" "),
+          start: phraseWords[0].start,
+          end: phraseWords[phraseWords.length - 1].end,
+          source: "technical-phrase",
+        });
+      }
     }
   }
 
   return phrases;
 }
 
-function extractSingleWordTerms(text) {
-  const matches = text.match(/\b[A-Za-z][A-Za-z-]{6,}\b/g) ?? [];
+function extractSingleWordTermCandidates(text) {
+  return collectRegexCandidates(
+    text,
+    /\b[A-Za-z][A-Za-z-]{6,}\b/g,
+    "long-english-word",
+  ).filter((candidate) => !STOP_WORDS.has(candidate.term.toLowerCase()));
+}
 
-  return matches.filter((word) => !STOP_WORDS.has(word.toLowerCase()));
+function collectRegexCandidates(text, regex, source) {
+  return [...text.matchAll(regex)].map((match) => ({
+    term: match[0],
+    start: match.index ?? 0,
+    end: (match.index ?? 0) + match[0].length,
+    source,
+  }));
+}
+
+function findAllTermRanges(text, term) {
+  const ranges = [];
+  let start = text.indexOf(term);
+
+  while (start >= 0) {
+    ranges.push({
+      start,
+      end: start + term.length,
+    });
+    start = text.indexOf(term, start + term.length);
+  }
+
+  return ranges;
 }
 
 function normalizeTerm(term) {
@@ -925,39 +1423,45 @@ function isWeakTerm(term) {
   return term.length < 2;
 }
 
-function sortStudyTerms(terms) {
-  return [...terms].sort((left, right) => {
-    const leftScore = getTermSortScore(left);
-    const rightScore = getTermSortScore(right);
+function removeBrokenChineseSlices(candidates) {
+  const strongChineseCandidates = candidates.filter(
+    (candidate) =>
+      isChineseTerm(candidate.term) &&
+      (candidate.source === "known-chinese" ||
+        CHINESE_CORE_NOUNS.has(candidate.term) ||
+        CHINESE_TYPE_NOUNS.has(candidate.term)),
+  );
 
-    if (leftScore !== rightScore) {
-      return leftScore - rightScore;
-    }
+  return candidates.filter((candidate) => {
+    const term = candidate.term;
 
-    return left.length - right.length;
-  });
-}
-
-function removeNestedLooseChineseTerms(terms) {
-  return terms.filter((term) => {
-    if (!/^[\u4e00-\u9fff]+$/.test(term) || isKnownChineseStudyTerm(term)) {
+    if (!isChineseTerm(term)) {
       return true;
     }
 
+    if (looksLikeBrokenChineseSlice(candidate)) {
+      return false;
+    }
+
     if (
-      CHINESE_STUDY_TERMS.some(
-        (knownTerm) => knownTerm !== term && term.includes(knownTerm),
+      strongChineseCandidates.some(
+        (strongCandidate) =>
+          strongCandidate.term !== term &&
+          strongCandidate.start <= candidate.start &&
+          strongCandidate.end >= candidate.end,
       )
     ) {
       return false;
     }
 
-    return !terms.some(
-      (otherTerm) =>
-        otherTerm !== term &&
-        /^[\u4e00-\u9fff]+$/.test(otherTerm) &&
-        isKnownChineseStudyTerm(otherTerm) &&
-        otherTerm.includes(term),
+    return !candidates.some(
+      (otherCandidate) =>
+        otherCandidate !== candidate &&
+        isChineseTerm(otherCandidate.term) &&
+        otherCandidate.score <= candidate.score &&
+        otherCandidate.term.length > term.length &&
+        otherCandidate.start <= candidate.start &&
+        otherCandidate.end >= candidate.end,
     );
   });
 }
@@ -1008,6 +1512,172 @@ function getTermSortScore(term) {
   return 8;
 }
 
+function getCandidateScore(term, candidate) {
+  let score = getTermSortScore(term);
+
+  if (candidate.source === "known-chinese") {
+    score -= 3;
+  }
+
+  if (candidate.source === "loose-chinese") {
+    score += 1;
+  }
+
+  if (candidate.source === "technical-phrase") {
+    score += term.split(/\s+/).length >= 3 ? 1 : 0;
+  }
+
+  if (isChineseTerm(term) && looksLikeBoundaryFragment(term, candidate)) {
+    score += 4;
+  }
+
+  return score;
+}
+
+function selectBalancedStudyTerms(candidates) {
+  const sortedByQuality = candidates
+    .filter((candidate) => candidate.score <= MAX_STUDY_CANDIDATE_SCORE)
+    .sort(compareStudyCandidates);
+  const highQuality = sortedByQuality.slice(0, Math.min(sortedByQuality.length, STUDY_TERM_LIMIT * 3));
+  const selected = [];
+  const selectedKeys = new Set();
+
+  for (const candidate of pickBalancedCandidates(highQuality, STUDY_TERM_LIMIT)) {
+    const key = candidate.term.toLowerCase();
+
+    if (selectedKeys.has(key)) {
+      continue;
+    }
+
+    selected.push(candidate);
+    selectedKeys.add(key);
+  }
+
+  if (selected.length < Math.min(STUDY_TERM_LIMIT, highQuality.length)) {
+    for (const candidate of highQuality) {
+      const key = candidate.term.toLowerCase();
+
+      if (selectedKeys.has(key) || overlapsSelectedCandidate(candidate, selected)) {
+        continue;
+      }
+
+      selected.push(candidate);
+      selectedKeys.add(key);
+
+      if (selected.length >= STUDY_TERM_LIMIT) {
+        break;
+      }
+    }
+  }
+
+  return selected.sort(compareStudyCandidates).slice(0, STUDY_TERM_LIMIT);
+}
+
+function pickBalancedCandidates(candidates, limit) {
+  if (candidates.length <= limit) {
+    return candidates;
+  }
+
+  const sortedByPosition = [...candidates].sort((left, right) => left.start - right.start);
+  const picked = [];
+  const usedIndexes = new Set();
+
+  for (let bucket = 0; bucket < limit; bucket += 1) {
+    const bucketStart = Math.floor((bucket * sortedByPosition.length) / limit);
+    const bucketEnd = Math.max(
+      bucketStart + 1,
+      Math.floor(((bucket + 1) * sortedByPosition.length) / limit),
+    );
+    const bucketCandidates = sortedByPosition
+      .slice(bucketStart, bucketEnd)
+      .map((candidate, offset) => ({
+        candidate,
+        index: bucketStart + offset,
+      }))
+      .filter((entry) => !usedIndexes.has(entry.index));
+
+    bucketCandidates.sort((left, right) =>
+      compareStudyCandidates(left.candidate, right.candidate),
+    );
+
+    if (bucketCandidates[0]) {
+      picked.push(bucketCandidates[0].candidate);
+      usedIndexes.add(bucketCandidates[0].index);
+    }
+  }
+
+  return picked;
+}
+
+function compareStudyCandidates(left, right) {
+  if (left.score !== right.score) {
+    return left.score - right.score;
+  }
+
+  const leftSpecificity = getSpecificityScore(left.term);
+  const rightSpecificity = getSpecificityScore(right.term);
+
+  if (leftSpecificity !== rightSpecificity) {
+    return rightSpecificity - leftSpecificity;
+  }
+
+  if (left.start !== right.start) {
+    return left.start - right.start;
+  }
+
+  return left.term.length - right.term.length;
+}
+
+function getSpecificityScore(term) {
+  if (looksLikeProgrammingTerm(term)) {
+    return 5;
+  }
+
+  if (isKnownChineseStudyTerm(term)) {
+    return 5;
+  }
+
+  if (isChineseTerm(term)) {
+    return Math.min(term.length, 5);
+  }
+
+  return Math.min(term.length / 4, 5);
+}
+
+function overlapsSelectedCandidate(candidate, selectedCandidates) {
+  return selectedCandidates.some(
+    (selected) =>
+      candidate.start < selected.end &&
+      candidate.end > selected.start &&
+      (isChineseTerm(candidate.term) || isChineseTerm(selected.term)),
+  );
+}
+
+function isChineseTerm(term) {
+  return /^[\u4e00-\u9fff]+$/.test(term);
+}
+
+function looksLikeBoundaryFragment(term, candidate) {
+  if (!isChineseTerm(term) || candidate.source !== "loose-chinese") {
+    return false;
+  }
+
+  return (
+    term.length <= 3 ||
+    containsKnownChineseStudyTerm(term)
+  ) && !(
+    CHINESE_CORE_NOUNS.has(term) ||
+    CHINESE_TYPE_NOUNS.has(term) ||
+    isKnownChineseStudyTerm(term)
+  );
+}
+
+function containsKnownChineseStudyTerm(term) {
+  return CHINESE_STUDY_TERMS.some(
+    (knownTerm) => knownTerm !== term && term.includes(knownTerm),
+  );
+}
+
 function buildExactSearchText(text) {
   const normalized = text.replace(/\s+/g, " ").trim();
 
@@ -1022,32 +1692,32 @@ function buildStudyLinks(term) {
   const encodedTerm = encodeURIComponent(term);
   const links = [
     {
-      label: "\uD83D\uDD0E Bing / Edge",
+      label: "Bing / Edge",
       className: "sbc-link-domestic",
       url: `https://www.bing.com/search?q=${encodedTerm}`,
     },
     {
-      label: "\uD83D\uDD0E \u767e\u5ea6",
+      label: "\u767e\u5ea6",
       className: "sbc-link-domestic",
       url: `https://www.baidu.com/s?wd=${encodedTerm}`,
     },
     {
-      label: "\uD83D\uDCDC \u51fa\u5904",
+      label: "\u51fa\u5904",
       className: "sbc-link-domestic",
       url: buildExactBingUrl(term),
     },
     {
-      label: "\uD83D\uDCDA \u77e5\u4e4e",
+      label: "\u77e5\u4e4e",
       className: "sbc-link-domestic",
       url: `https://www.zhihu.com/search?type=content&q=${encodedTerm}`,
     },
     {
-      label: "\uD83D\uDCD6 \u7ef4\u57fa\u767e\u79d1*",
+      label: "\u7ef4\u57fa\u767e\u79d1*",
       className: "sbc-link-limited",
       url: `https://en.wikipedia.org/w/index.php?search=${encodedTerm}`,
     },
     {
-      label: "\uD83D\uDCBB GitHub*",
+      label: "GitHub*",
       className: "sbc-link-limited",
       url: `https://github.com/search?q=${encodedTerm}&type=repositories`,
     },
@@ -1056,12 +1726,12 @@ function buildStudyLinks(term) {
   if (looksLikeProgrammingTerm(term)) {
     links.push(
       {
-        label: "\uD83D\uDCC4 \u5b98\u65b9\u6587\u6863*",
+        label: "\u5b98\u65b9\u6587\u6863*",
         className: "sbc-link-limited",
         url: `https://www.google.com/search?q=${encodedTerm}%20official%20docs`,
       },
       {
-        label: "\uD83D\uDCAC Stack Overflow*",
+        label: "Stack Overflow*",
         className: "sbc-link-limited",
         url: `https://stackoverflow.com/search?q=${encodedTerm}`,
       },
@@ -1069,17 +1739,17 @@ function buildStudyLinks(term) {
   } else {
     links.push(
       {
-        label: "\uD83C\uDF93 \u53ef\u6c57\u5b66\u9662*",
+        label: "\u53ef\u6c57\u5b66\u9662*",
         className: "sbc-link-limited",
         url: `https://www.khanacademy.org/search?page_search_query=${encodedTerm}`,
       },
       {
-        label: "\uD83C\uDF93 MIT OCW*",
+        label: "MIT OCW*",
         className: "sbc-link-limited",
         url: `https://ocw.mit.edu/search/?q=${encodedTerm}`,
       },
       {
-        label: "\uD83D\uDD0E Google*",
+        label: "Google*",
         className: "sbc-link-limited",
         url: `https://www.google.com/search?q=${encodedTerm}`,
       },
@@ -1094,17 +1764,17 @@ function buildExactStudyLinks(text) {
 
   return [
     {
-      label: "\uD83D\uDD0E Bing / Edge",
+      label: "Bing / Edge",
       className: "sbc-link-domestic",
       url: `https://www.bing.com/search?q=${encodedText}`,
     },
     {
-      label: "\uD83D\uDD0E \u767e\u5ea6",
+      label: "\u767e\u5ea6",
       className: "sbc-link-domestic",
       url: `https://www.baidu.com/s?wd=${encodedText}`,
     },
     {
-      label: "\uD83D\uDCDC \u67e5\u51fa\u5904",
+      label: "\u67e5\u51fa\u5904",
       className: "sbc-link-domestic",
       url: buildExactBingUrl(text),
     },
@@ -1136,6 +1806,153 @@ function looksLikeProgrammingTerm(term) {
 function compactText(text) {
   const normalized = text.replace(/\s+/g, " ");
   return normalized.length > 120 ? `${normalized.slice(0, 120)}...` : normalized;
+}
+
+function restorePanelLayout(panel) {
+  if (!canUseExtensionStorage()) {
+    return;
+  }
+
+  chrome.storage.local.get(PANEL_LAYOUT_STORAGE_KEY, (data) => {
+    const layout = data?.[PANEL_LAYOUT_STORAGE_KEY];
+
+    if (!layout || typeof layout !== "object") {
+      return;
+    }
+
+    const width = clampNumber(layout.width, PANEL_MIN_WIDTH, window.innerWidth - PANEL_EDGE_MARGIN * 2);
+    const height = clampNumber(layout.height, PANEL_MIN_HEIGHT, window.innerHeight - PANEL_EDGE_MARGIN * 2);
+    const left = clampNumber(layout.left, PANEL_EDGE_MARGIN, window.innerWidth - width - PANEL_EDGE_MARGIN);
+    const top = clampNumber(layout.top, PANEL_EDGE_MARGIN, window.innerHeight - height - PANEL_EDGE_MARGIN);
+
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    panel.style.right = "auto";
+
+    if (Number.isFinite(width)) {
+      panel.style.width = `${width}px`;
+    }
+
+    if (Number.isFinite(height)) {
+      panel.style.height = `${height}px`;
+    }
+  });
+}
+
+function enablePanelDrag(panel) {
+  const handle = panel.querySelector('[data-role="drag-handle"]');
+
+  if (!handle) {
+    return;
+  }
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+    panel.setPointerCapture(event.pointerId);
+    panel.classList.add("sbc-dragging");
+
+    const rect = panel.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startLeft = rect.left;
+    const startTop = rect.top;
+
+    const onPointerMove = (moveEvent) => {
+      const width = panel.offsetWidth;
+      const height = panel.offsetHeight;
+      const nextLeft = clampNumber(
+        startLeft + moveEvent.clientX - startX,
+        PANEL_EDGE_MARGIN,
+        window.innerWidth - width - PANEL_EDGE_MARGIN,
+      );
+      const nextTop = clampNumber(
+        startTop + moveEvent.clientY - startY,
+        PANEL_EDGE_MARGIN,
+        window.innerHeight - height - PANEL_EDGE_MARGIN,
+      );
+
+      panel.style.left = `${nextLeft}px`;
+      panel.style.top = `${nextTop}px`;
+      panel.style.right = "auto";
+    };
+
+    const onPointerUp = () => {
+      panel.classList.remove("sbc-dragging");
+      panel.releasePointerCapture(event.pointerId);
+      panel.removeEventListener("pointermove", onPointerMove);
+      panel.removeEventListener("pointerup", onPointerUp);
+      panel.removeEventListener("pointercancel", onPointerUp);
+      savePanelLayout(panel);
+    };
+
+    panel.addEventListener("pointermove", onPointerMove);
+    panel.addEventListener("pointerup", onPointerUp);
+    panel.addEventListener("pointercancel", onPointerUp);
+  });
+}
+
+function enablePanelResize(panel) {
+  panel.addEventListener("pointerup", () => savePanelLayout(panel));
+}
+
+function savePanelLayout(panel) {
+  if (!canUseExtensionStorage()) {
+    return;
+  }
+
+  const rect = panel.getBoundingClientRect();
+  chrome.storage.local.set({
+    [PANEL_LAYOUT_STORAGE_KEY]: {
+      left: Math.round(rect.left),
+      top: Math.round(rect.top),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    },
+  });
+}
+
+function keepPanelInViewport(panel) {
+  const rect = panel.getBoundingClientRect();
+  const width = Math.min(rect.width, window.innerWidth - PANEL_EDGE_MARGIN * 2);
+  const height = Math.min(rect.height, window.innerHeight - PANEL_EDGE_MARGIN * 2);
+
+  panel.style.width = `${Math.max(width, PANEL_MIN_WIDTH)}px`;
+  panel.style.height = `${Math.max(height, PANEL_MIN_HEIGHT)}px`;
+  panel.style.left = `${clampNumber(
+    rect.left,
+    PANEL_EDGE_MARGIN,
+    window.innerWidth - panel.offsetWidth - PANEL_EDGE_MARGIN,
+  )}px`;
+  panel.style.top = `${clampNumber(
+    rect.top,
+    PANEL_EDGE_MARGIN,
+    window.innerHeight - panel.offsetHeight - PANEL_EDGE_MARGIN,
+  )}px`;
+  panel.style.right = "auto";
+  savePanelLayout(panel);
+}
+
+function canUseExtensionStorage() {
+  return (
+    typeof chrome !== "undefined" &&
+    Boolean(chrome.storage?.local)
+  );
+}
+
+function clampNumber(value, min, max) {
+  if (!Number.isFinite(value)) {
+    return min;
+  }
+
+  if (max < min) {
+    return min;
+  }
+
+  return Math.min(Math.max(value, min), max);
 }
 
 function setStatus(value) {

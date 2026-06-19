@@ -4,12 +4,20 @@
   right: 16px;
   z-index: 2147483647;
   width: 300px;
+  min-width: 280px;
+  min-height: 260px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   padding: 12px;
   border: 1px solid #d6d9de;
   border-radius: 8px;
   background: #ffffff;
   color: #202124;
+  overflow: auto;
+  resize: both;
   box-shadow: 0 8px 24px rgba(32, 33, 36, 0.18);
   font-family:
     system-ui,
@@ -19,6 +27,11 @@
     sans-serif;
   font-size: 13px;
   line-height: 1.45;
+}
+
+#sbc-floating-panel.sbc-dragging {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #sbc-floating-panel * {
@@ -34,8 +47,11 @@
 }
 
 #sbc-floating-panel .sbc-title {
+  cursor: move;
   font-size: 14px;
   font-weight: 700;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #sbc-floating-panel .sbc-status {
@@ -103,7 +119,8 @@
 }
 
 #sbc-floating-panel .sbc-result {
-  max-height: 280px;
+  flex: 1 1 auto;
+  min-height: 120px;
   overflow: auto;
   white-space: pre-wrap;
 }
@@ -131,6 +148,11 @@
   color: #5f6368;
 }
 
+#sbc-floating-panel .sbc-answer + .sbc-study-summary,
+#sbc-floating-panel .sbc-key-points + .sbc-study-summary {
+  margin-top: 10px;
+}
+
 #sbc-floating-panel .sbc-session-list {
   margin: 10px 0 0;
   padding-left: 20px;
@@ -140,9 +162,73 @@
   margin-top: 8px;
 }
 
+#sbc-floating-panel .sbc-session-item-button {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #e7edf5;
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+#sbc-floating-panel .sbc-session-item-button:hover {
+  background: #f8fbff;
+  border-color: #a8c7fa;
+}
+
 #sbc-floating-panel .sbc-session-list strong,
 #sbc-floating-panel .sbc-session-meta {
   display: block;
+}
+
+#sbc-floating-panel .sbc-inline-button {
+  min-height: 28px;
+  margin: 0 0 10px;
+  padding: 0 10px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #174ea6;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+#sbc-floating-panel .sbc-inline-button:hover {
+  background: #f1f3f4;
+}
+
+#sbc-floating-panel .sbc-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#sbc-floating-panel .sbc-manual-input {
+  width: 100%;
+  min-height: 112px;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  color: #202124;
+  font: inherit;
+  resize: vertical;
+}
+
+#sbc-floating-panel .sbc-manual-input:focus {
+  border-color: #1a73e8;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.14);
+}
+
+#sbc-floating-panel .sbc-session-detail-title {
+  margin: 0 0 6px;
+  font-weight: 700;
 }
 
 #sbc-floating-panel .sbc-session-meta {
