@@ -1,5 +1,6 @@
 from config import EXPLAIN_PREVIEW_LIMIT
 from schemas import ExplainRequest, ExplainResponse
+from session_store import add_session_item
 
 
 def generate_mock_explanation(request: ExplainRequest) -> ExplainResponse:
@@ -10,7 +11,7 @@ def generate_mock_explanation(request: ExplainRequest) -> ExplainResponse:
     else:
         preview = selected_text
 
-    return ExplainResponse(
+    response = ExplainResponse(
         answer=(
             f"This is a mock explanation. The selected text is: {preview}\n\n"
             "The real AI explanation feature will be connected later. "
@@ -19,3 +20,7 @@ def generate_mock_explanation(request: ExplainRequest) -> ExplainResponse:
         key_points=["mock explanation", "API test", request.mode],
         cached=False,
     )
+
+    add_session_item(request=request, response=response)
+
+    return response
