@@ -1,11 +1,12 @@
+from config import EXPLAIN_PREVIEW_LIMIT
 from schemas import ExplainRequest, ExplainResponse
 
 
 def generate_mock_explanation(request: ExplainRequest) -> ExplainResponse:
     selected_text = request.selected_text.strip()
 
-    if len(selected_text) > 80:
-        preview = selected_text[:80] + "..."
+    if len(selected_text) > EXPLAIN_PREVIEW_LIMIT:
+        preview = selected_text[:EXPLAIN_PREVIEW_LIMIT] + "..."
     else:
         preview = selected_text
 
