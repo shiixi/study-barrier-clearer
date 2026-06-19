@@ -21,6 +21,9 @@ function initPanel() {
     <button class="sbc-primary" type="button" data-role="explain-button">
       Explain basics
     </button>
+    <button class="sbc-secondary" type="button" data-role="session-button">
+      Session
+    </button>
     <div class="sbc-selection" data-role="selection-preview">${RESULT_EMPTY_TEXT}</div>
     <div class="sbc-result" data-role="result"></div>
   `;
@@ -30,6 +33,9 @@ function initPanel() {
   panel
     .querySelector('[data-role="explain-button"]')
     .addEventListener("click", explainSelection);
+  panel
+    .querySelector('[data-role="session-button"]')
+    .addEventListener("click", loadSession);
 }
 
 function rememberSelection() {
@@ -111,6 +117,74 @@ function renderExplanation(data) {
 
     result.appendChild(list);
   }
+}
+
+function loadSession() {
+  setStatus("Loading");
+  setText("result", "Reading current session...");
+
+  chrome.runtime.sendMessage(
+    {
+      type: "SBC_GET_SESSION",
+    },
+    (response) => {
+      if (chrome.runtime.lastError) {
+        setStatus("Error");
+        setText("result", chrome.runtime.lastError.message);
+        return;
+      }
+
+      if (!response?.ok) {
+        setStatus("Error");
+        setText("result", response?.error || "Unknown extension error.");
+        return;
+      }
+
+      setStatus("Session");
+      renderSession(response.data);
+    },
+  );
+}
+
+function renderSession(data) {
+  const result = getRoleElement("result");
+  const items = Array.isArray(data.items) ? data.items : [];
+  const latestItems = items.slice(-5).reverse();
+
+  result.textContent = "";
+
+  const summary = document.createElement("p");
+  summary.className = "sbc-session-summary";
+  summary.textContent = `Current session: ${data.total ?? items.length} record(s).`;
+  result.appendChild(summary);
+
+  if (latestItems.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "sbc-session-empty";
+    empty.textContent = "No saved explanations yet.";
+    result.appendChild(empty);
+    return;
+  }
+
+  const list = document.createElement("ol");
+  list.className = "sbc-session-list";
+
+  for (const item of latestItems) {
+    const listItem = document.createElement("li");
+
+    const title = document.createElement("strong");
+    title.textContent = compactText(item.selected_text || "Untitled record");
+    listItem.appendChild(title);
+
+    const meta = document.createElement("span");
+    meta.className = "sbc-session-meta";
+    meta.textContent = item.page_title ? `Page: ${item.page_title}` : "Page title unavailable";
+    listItem.appendChild(meta);
+
+    list.appendChild(listItem);
+  }
+
+  result.appendChild(list);
 }
 
 function compactText(text) {

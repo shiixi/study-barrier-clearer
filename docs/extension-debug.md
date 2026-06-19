@@ -20,6 +20,16 @@ background.js 请求 http://127.0.0.1:8765/explain
 浮窗展示后端返回的 answer 和 key_points
 ```
 
+Current session check:
+
+```text
+Click Session
+  ->
+background.js requests http://127.0.0.1:8765/session
+  ->
+floating panel shows total records and latest saved explanations
+```
+
 ## 文件说明
 
 | 文件 | 作用 |
@@ -82,6 +92,14 @@ Explain basics
 
 如果成功，浮窗会展示 mock explanation。
 
+点击浮窗里的：
+
+```text
+Session
+```
+
+如果成功，浮窗会展示当前后端进程中的学习记录数量，以及最近几条记录。
+
 ## 常见问题
 
 | 现象 | 可能原因 | 处理 |
@@ -90,6 +108,7 @@ Explain basics
 | 浮窗显示 `No text` | 还没有选中文本 | 先选中一段文字 |
 | 浮窗显示 `Failed to fetch` | 后端没启动或端口不对 | 启动 `127.0.0.1:8765` 后端 |
 | 浮窗显示 `Backend returned 422` | 请求字段不符合后端 schema | 检查 `selected_text` 是否为空 |
+| `Session` 显示 0 条记录 | 后端刚重启，或还没有成功点过 `Explain basics` | 先完成一次解释 |
 | 修改扩展代码后没生效 | 浏览器还在用旧扩展脚本 | 在扩展管理页点击重新加载，再刷新网页 |
 
 ## 当前限制
