@@ -7,9 +7,6 @@ const RESULT_EMPTY_TEXT = "\u9009\u4e2d\u7f51\u9875\u5185\u5bb9\u540e\uff0c\u8fd
 const EXACT_TEXT_LIMIT = 48;
 const DEFAULT_STUDY_LINKS_ENABLED = true;
 
-const keywordRules = globalThis.SBCKeywordRules || {};
-const extractStudyTerms = keywordRules.extractStudyTerms || (() => []);
-const looksLikeProgrammingTerm = keywordRules.looksLikeProgrammingTerm || (() => false);
 let lastSelectedText = "";
 let currentView = "study-links";
 let studyLinksEnabled = DEFAULT_STUDY_LINKS_ENABLED;
@@ -45,7 +42,7 @@ function initPanel() {
       \u5b66\u4e60\u94fe\u63a5\uff1a\u5f00
     </button>
     <div class="sbc-selection" data-role="selection-preview">${RESULT_EMPTY_TEXT}</div>
-    <div class="sbc-result" data-role="result">\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u9009\u4e2d\u4e00\u6bb5\u6587\u5b57\u540e\uff0c\u6211\u4f1a\u81ea\u52a8\u63d0\u53d6\u53ef\u641c\u7d22\u7684\u8bcd\u6761\u3002</div>
+    <div class="sbc-result" data-role="result">\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u76f4\u63a5\u9009\u4e2d\u5355\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\uff0c\u6211\u4f1a\u63d0\u4f9b\u641c\u7d22\u5165\u53e3\u3002</div>
   `;
 
   document.documentElement.appendChild(panel);
@@ -332,8 +329,8 @@ function renderSessionDetail(item, allItems) {
 
   renderStudyLinksSection(result, item.selected_text || "", {
     includeExactSearch: true,
-    titleText: "\u8fd9\u6761\u8bb0\u5f55\u7684\u5173\u952e\u8bcd\u548c\u7f51\u5740",
-    emptyText: "\u8fd9\u6761\u8bb0\u5f55\u6682\u65f6\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u5173\u952e\u8bcd\u3002",
+    titleText: "\u641c\u7d22\u8fd9\u6761\u8bb0\u5f55\u7684\u9009\u4e2d\u539f\u6587",
+    emptyText: "\u8fd9\u6761\u8bb0\u5f55\u7684\u539f\u6587\u8fc7\u957f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u518d\u641c\u7d22\u3002",
   });
 }
 
@@ -384,7 +381,7 @@ function toggleStudyLinks() {
 
   if (!studyLinksEnabled) {
     currentView = "idle";
-    setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5173\u95ed\u3002\u518d\u6b21\u70b9\u51fb\u6309\u94ae\u53ef\u91cd\u65b0\u5f00\u542f\u81ea\u52a8\u63d0\u53d6\u3002");
+    setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5173\u95ed\u3002\u518d\u6b21\u70b9\u51fb\u6309\u94ae\u53ef\u91cd\u65b0\u5f00\u542f\u9009\u4e2d\u539f\u6587\u641c\u7d22\u3002");
     return;
   }
 
@@ -392,7 +389,7 @@ function toggleStudyLinks() {
     renderStudyLinksForText(lastSelectedText);
   } else {
     currentView = "study-links";
-    setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u9009\u4e2d\u4e00\u6bb5\u6587\u5b57\u540e\uff0c\u6211\u4f1a\u81ea\u52a8\u63d0\u53d6\u53ef\u641c\u7d22\u7684\u8bcd\u6761\u3002");
+    setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u76f4\u63a5\u9009\u4e2d\u5355\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\u3002");
   }
 }
 
@@ -408,15 +405,14 @@ function renderStudyLinksForText(selectedText) {
   result.textContent = "";
   renderStudyLinksSection(result, selectedText, {
     includeExactSearch: true,
-    titleText: "\u53ef\u80fd\u9700\u8981\u67e5\u8be2\u7684\u8bcd\u6761",
-    emptyText: "\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\u3002\u53ef\u4ee5\u6362\u4e00\u6bb5\u66f4\u77ed\u7684\u5173\u952e\u8bcd\u6216\u53e5\u5b50\u3002",
-    exactFallbackText: "\u672a\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\uff0c\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002",
+    titleText: "\u641c\u7d22\u9009\u4e2d\u7684\u539f\u6587",
+    emptyText: "\u9009\u4e2d\u5185\u5bb9\u8fc7\u957f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\u3002",
+    exactFallbackText: "\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002",
   });
   currentView = "study-links";
 }
 
 function renderStudyLinksSection(result, selectedText, options = {}) {
-  const terms = extractStudyTerms(selectedText);
   const exactSearchText = options.includeExactSearch
     ? buildExactSearchText(selectedText)
     : "";
@@ -424,14 +420,12 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
   const summary = document.createElement("p");
   summary.className = "sbc-study-summary";
   summary.textContent =
-    terms.length > 0
-      ? options.titleText || "\u53ef\u80fd\u9700\u8981\u67e5\u8be2\u7684\u8bcd\u6761"
-      : exactSearchText
-        ? options.exactFallbackText || "\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002"
-      : options.emptyText || "\u6ca1\u6709\u63d0\u53d6\u5230\u660e\u663e\u8bcd\u6761\u3002";
+    exactSearchText
+      ? options.titleText || "\u641c\u7d22\u9009\u4e2d\u7684\u539f\u6587"
+      : options.emptyText || "\u9009\u4e2d\u5185\u5bb9\u8fc7\u957f\u3002\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\u3002";
   result.appendChild(summary);
 
-  if (terms.length === 0 && !exactSearchText) {
+  if (!exactSearchText) {
     return;
   }
 
@@ -446,7 +440,7 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
 
     const exactTitle = document.createElement("span");
     exactTitle.className = "sbc-exact-title";
-    exactTitle.textContent = "\u641c\u9009\u4e2d\u539f\u6587";
+    exactTitle.textContent = exactSearchText;
     exactLinks.appendChild(exactTitle);
 
     const links = document.createElement("div");
@@ -459,37 +453,6 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
     exactLinks.appendChild(links);
     result.appendChild(exactLinks);
   }
-
-  if (terms.length > 0) {
-    const list = document.createElement("ol");
-    list.className = "sbc-study-term-list";
-
-    for (const term of terms) {
-      list.appendChild(renderStudyTerm(term));
-    }
-
-    result.appendChild(list);
-  }
-}
-
-function renderStudyTerm(term) {
-  const item = document.createElement("li");
-
-  const label = document.createElement("span");
-  label.className = "sbc-study-term";
-  label.textContent = term;
-  item.appendChild(label);
-
-  const links = document.createElement("div");
-  links.className = "sbc-study-links";
-
-  for (const link of buildStudyLinks(term)) {
-    links.appendChild(createStudyAnchor(link));
-  }
-
-  item.appendChild(links);
-
-  return item;
 }
 
 function buildExactSearchText(text) {
@@ -500,77 +463,6 @@ function buildExactSearchText(text) {
   }
 
   return normalized;
-}
-
-function buildStudyLinks(term) {
-  const encodedTerm = encodeURIComponent(term);
-  const links = [
-    {
-      label: "Bing / Edge",
-      className: "sbc-link-domestic",
-      url: `https://www.bing.com/search?q=${encodedTerm}`,
-    },
-    {
-      label: "\u767e\u5ea6",
-      className: "sbc-link-domestic",
-      url: `https://www.baidu.com/s?wd=${encodedTerm}`,
-    },
-    {
-      label: "\u51fa\u5904",
-      className: "sbc-link-domestic",
-      url: buildExactBingUrl(term),
-    },
-    {
-      label: "\u77e5\u4e4e",
-      className: "sbc-link-domestic",
-      url: `https://www.zhihu.com/search?type=content&q=${encodedTerm}`,
-    },
-    {
-      label: "\u7ef4\u57fa\u767e\u79d1*",
-      className: "sbc-link-limited",
-      url: `https://en.wikipedia.org/w/index.php?search=${encodedTerm}`,
-    },
-    {
-      label: "GitHub*",
-      className: "sbc-link-limited",
-      url: `https://github.com/search?q=${encodedTerm}&type=repositories`,
-    },
-  ];
-
-  if (looksLikeProgrammingTerm(term)) {
-    links.push(
-      {
-        label: "\u5b98\u65b9\u6587\u6863*",
-        className: "sbc-link-limited",
-        url: `https://www.google.com/search?q=${encodedTerm}%20official%20docs`,
-      },
-      {
-        label: "Stack Overflow*",
-        className: "sbc-link-limited",
-        url: `https://stackoverflow.com/search?q=${encodedTerm}`,
-      },
-    );
-  } else {
-    links.push(
-      {
-        label: "\u53ef\u6c57\u5b66\u9662*",
-        className: "sbc-link-limited",
-        url: `https://www.khanacademy.org/search?page_search_query=${encodedTerm}`,
-      },
-      {
-        label: "MIT OCW*",
-        className: "sbc-link-limited",
-        url: `https://ocw.mit.edu/search/?q=${encodedTerm}`,
-      },
-      {
-        label: "Google*",
-        className: "sbc-link-limited",
-        url: `https://www.google.com/search?q=${encodedTerm}`,
-      },
-    );
-  }
-
-  return links;
 }
 
 function buildExactStudyLinks(text) {
