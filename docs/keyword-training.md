@@ -9,9 +9,8 @@
 | 文件 | 作用 |
 |---|---|
 | `extension/keyword-rules.js` | 关键词提取的唯一规则来源，包括词表、弱词、切分词、候选评分和筛选逻辑 |
-| `extension/keyword-params.js` | 关键词提取的可调参数，包括候选长度、分数权重、阈值、排序偏好 |
 | `extension/content.js` | 浮窗 UI、选区读取、学习链接渲染；通过 `globalThis.SBCKeywordRules` 调用关键词提取 |
-| `extension/manifest.json` | 先加载 `keyword-params.js`，再加载 `keyword-rules.js` 和 `content.js` |
+| `extension/manifest.json` | 先加载 `keyword-rules.js`，再加载 `content.js` |
 | `tests/keyword-cases.json` | 固定回归样例，记录输入文本、期望词、不应出现的词 |
 | `scripts/evaluate-keywords.js` | 批量运行关键词样例，输出实际结果、漏提词和误提词 |
 
@@ -33,7 +32,7 @@
 | 3 | 把高价值段落加入测试集 | `tests/keyword-cases.json` |
 | 4 | 运行 `node scripts/evaluate-keywords.js` | 当前提取结果报告 |
 | 5 | 判断漏提、误提、错切片、排序问题 | 修改建议 |
-| 6 | 优先调整 `extension/keyword-params.js`，必要时再修改 `extension/keyword-rules.js` | 新参数、规则或词表 |
+| 6 | 修改 `extension/keyword-rules.js` | 新规则、词表或参数 |
 | 7 | 再跑回归测试 | 防止新语料调好了、旧场景变差 |
 
 ## 判断标准
@@ -59,73 +58,11 @@
 node scripts/evaluate-keywords.js
 ```
 
-查看当前参数快照：
-
-```bash
-node scripts/evaluate-keywords.js --params
-```
-
-查看失败样例的候选、过滤原因和最终选择：
-
-```bash
-node scripts/evaluate-keywords.js --debug
-```
-
-查看指定样例的调试信息：
-
-```bash
-node scripts/evaluate-keywords.js --case deepseek_probability_poisson --debug
-```
-
 也可以指定其他样例文件：
 
 ```bash
 node scripts/evaluate-keywords.js data/some-keyword-cases.json
 ```
-
-多套样例可以一起评估，并给不同训练集设置权重：
-
-```bash
-node scripts/evaluate-keywords.js tests/keyword-cases.json tests/keyword-blind-cases.json --suite-names regression,blind --weights 1,3 --summary-only
-```
-
-单个样例也可以在 JSON 里加 `weight` 字段，提高它在汇总分里的影响：
-
-```json
-{
-  "id": "real_user_bad_slice_example",
-  "weight": 2,
-  "input_text": "这里放真实错例文本",
-  "expected_terms": ["应该提取的词"],
-  "bad_terms": ["不该出现的词"]
-}
-```
-
-## 多训练集加权策略
-
-这套流程的目标不是把当前规则伪装成 AI 训练，而是把多来源语料并行评估，避免只盯着刚加入的新学科做过拟合修改。
-
-| 训练集 | 建议权重 | 用途 | 修改代码时的含义 |
-|---|---:|---|---|
-| 回归集 `regression` | 1 | 已确认不能退化的基础样例 | 修改后必须基本保持通过 |
-| 盲测集 `blind` | 2-4 | 新聊天记录、新学科、新表达方式 | 权重更高，用来判断综合泛化是否变好 |
-| 压力集 `stress` | 1-2 | 错切片、泛词、白话文本、噪声文本 | 主要观察误提和切分问题 |
-| 真实错例集 `field` | 3-5 | 插件实际使用中暴露的问题 | 优先级最高，但不能牺牲回归集 |
-
-| 输出项 | 含义 |
-|---|---|
-| `Suite summary` | 单个训练集内部通过率和加权分 |
-| `Overall weighted score` | 所有训练集和单例权重合并后的总分 |
-| `Weighted failure reasons` | 失败原因按权重聚合，帮助判断应该调参数、补词库，还是改候选生成逻辑 |
-
-推荐修改顺序：
-
-| 顺序 | 修改对象 | 适用情况 |
-|---:|---|---|
-| 1 | `extension/keyword-params.js` | 排序、阈值、长度、惩罚力度不合适 |
-| 2 | `extension/keyword-rules.js` 的通用规则 | 多个学科都出现同类漏提、误提、错切片 |
-| 3 | `extension/keyword-rules.js` 的词表 | 明确是某个专业概念缺词，且它有稳定学习价值 |
-| 4 | 测试样例权重 | 某些真实错例比普通回归样例更重要 |
 
 ## 后续和 AI 模式的关系
 

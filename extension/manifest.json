@@ -18,7 +18,6 @@
         "<all_urls>"
       ],
       "js": [
-        "keyword-params.js",
         "keyword-rules.js",
         "content.js"
       ],
