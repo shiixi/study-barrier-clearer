@@ -31,6 +31,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "SBC_SCAN_STUDY_TERMS") {
+    requestStudyScan(message.payload)
+      .then((data) => {
+        sendResponse({ ok: true, data });
+      })
+      .catch((error) => {
+        sendResponse({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+    return true;
+  }
+
+  if (message?.type === "SBC_GET_AI_SETTINGS") {
+    requestAiSettings()
+      .then((data) => {
+        sendResponse({ ok: true, data });
+      })
+      .catch((error) => {
+        sendResponse({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+    return true;
+  }
+
+  if (message?.type === "SBC_SAVE_AI_SETTINGS") {
+    saveAiSettings(message.payload)
+      .then((data) => {
+        sendResponse({ ok: true, data });
+      })
+      .catch((error) => {
+        sendResponse({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+    return true;
+  }
+
   return false;
 });
 
@@ -53,6 +98,51 @@ async function requestExplanation(payload) {
 
 async function requestSession() {
   const response = await fetchBackend("/session");
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
+  }
+
+  return response.json();
+}
+
+async function requestStudyScan(payload) {
+  const response = await fetchBackend("/study/scan-text", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
+  }
+
+  return response.json();
+}
+
+async function requestAiSettings() {
+  const response = await fetchBackend("/ai/settings");
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
+  }
+
+  return response.json();
+}
+
+async function saveAiSettings(payload) {
+  const response = await fetchBackend("/ai/settings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
 
   if (!response.ok) {
     const errorText = await response.text();
