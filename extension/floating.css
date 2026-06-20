@@ -267,6 +267,25 @@
   background: #f8fbff;
 }
 
+#sbc-floating-panel .sbc-full-search-text {
+  width: 100%;
+  min-height: 78px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #d6d9de;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #202124;
+  font: inherit;
+  resize: vertical;
+}
+
+#sbc-floating-panel .sbc-full-search-text:focus {
+  border-color: #1a73e8;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.14);
+}
+
 #sbc-floating-panel .sbc-study-links {
   display: flex;
   flex-wrap: wrap;

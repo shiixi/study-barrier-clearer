@@ -4,7 +4,6 @@ const PANEL_EDGE_MARGIN = 8;
 const PANEL_MIN_WIDTH = 280;
 const PANEL_MIN_HEIGHT = 260;
 const RESULT_EMPTY_TEXT = "\u9009\u4e2d\u7f51\u9875\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u9884\u89c8\u3002";
-const EXACT_TEXT_LIMIT = 48;
 const DEFAULT_STUDY_LINKS_ENABLED = true;
 
 let lastSelectedText = "";
@@ -42,7 +41,7 @@ function initPanel() {
       \u5b66\u4e60\u94fe\u63a5\uff1a\u5f00
     </button>
     <div class="sbc-selection" data-role="selection-preview">${RESULT_EMPTY_TEXT}</div>
-    <div class="sbc-result" data-role="result">\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u76f4\u63a5\u9009\u4e2d\u5355\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\uff0c\u6211\u4f1a\u63d0\u4f9b\u641c\u7d22\u5165\u53e3\u3002</div>
+    <div class="sbc-result" data-role="result">\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u76f4\u63a5\u9009\u4e2d\u5173\u952e\u8bcd\u3001\u77ed\u8bed\u6216\u4e00\u6bb5\u539f\u6587\uff0c\u6211\u4f1a\u63d0\u4f9b\u5168\u6587\u641c\u7d22\u5165\u53e3\u3002</div>
   `;
 
   document.documentElement.appendChild(panel);
@@ -77,7 +76,7 @@ function rememberSelection() {
     return;
   }
 
-  const selectedText = selection.toString().trim();
+  const selectedText = getReadableSelectionText(selection);
 
   if (!selectedText) {
     return;
@@ -86,8 +85,206 @@ function rememberSelection() {
   acceptSelectedText(selectedText, "\u5df2\u9009\u4e2d");
 }
 
+function getReadableSelectionText(selection) {
+  const rawText = selection.toString().trim();
+  const rangeTexts = [];
+  const mathTexts = [];
+
+  for (let index = 0; index < selection.rangeCount; index += 1) {
+    const range = selection.getRangeAt(index);
+    const clonedText = extractReadableTextFromNode(range.cloneContents());
+    const mathText = findMathTextInRange(range);
+
+    if (clonedText) {
+      rangeTexts.push(clonedText);
+    }
+
+    if (mathText) {
+      mathTexts.push(...mathText);
+    }
+  }
+
+  const enhancedText = normalizeSearchText(rangeTexts.join(" "));
+  const mathOnlyText = dedupeTexts(mathTexts).join(" ");
+
+  if (mathOnlyText && shouldPreferMathText(rawText, mathOnlyText)) {
+    return toReadableSearchText(mathOnlyText);
+  }
+
+  if (enhancedText && enhancedText.length >= rawText.length) {
+    return toReadableSearchText(appendMissingMathText(enhancedText, mathTexts));
+  }
+
+  return toReadableSearchText(appendMissingMathText(rawText, mathTexts));
+}
+
+function extractReadableTextFromNode(node) {
+  if (!node) {
+    return "";
+  }
+
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.nodeValue || "";
+  }
+
+  if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) {
+    return "";
+  }
+
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const mathText = getMathText(node);
+
+    if (mathText) {
+      return ` ${toReadableSearchText(mathText)} `;
+    }
+
+    if (node.matches("br")) {
+      return "\n";
+    }
+
+    if (node.matches("script, style, noscript")) {
+      return "";
+    }
+  }
+
+  return [...node.childNodes].map(extractReadableTextFromNode).join(" ");
+}
+
+function findMathTextInRange(range) {
+  const roots = new Set();
+  const nearestRoot = findClosestMathRoot(range.commonAncestorContainer);
+
+  if (nearestRoot) {
+    roots.add(nearestRoot);
+  }
+
+  const container = getRangeScanRoot(range);
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.currentNode; node; node = walker.nextNode()) {
+    if (node === document.body || node === document.documentElement) {
+      continue;
+    }
+
+    if (isMathElement(node) && rangeIntersectsNode(range, node)) {
+      roots.add(node);
+    }
+  }
+
+  return [...roots]
+    .map(getMathText)
+    .filter(Boolean);
+}
+
+function getRangeScanRoot(range) {
+  const node = range.commonAncestorContainer;
+  const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+
+  if (!element) {
+    return document.body;
+  }
+
+  if (element === document.body || element === document.documentElement) {
+    return element;
+  }
+
+  return element.closest("p, li, div, section, article, main, td, th, blockquote, pre") || element;
+}
+
+function findClosestMathRoot(node) {
+  const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+
+  return element?.closest?.("math, .katex, .MathJax, [role='math'], [data-tex], [data-latex]") || null;
+}
+
+function isMathElement(element) {
+  return Boolean(
+    element.matches?.("math, .katex, .MathJax, [role='math'], [data-tex], [data-latex]"),
+  );
+}
+
+function getMathText(element) {
+  if (!element || !isMathElement(element)) {
+    return "";
+  }
+
+  const annotation = element.querySelector?.("annotation[encoding*='tex' i]");
+  const encoded = annotation?.textContent?.trim();
+
+  if (encoded) {
+    return toReadableSearchText(encoded);
+  }
+
+  const dataTex = element.getAttribute?.("data-tex") || element.getAttribute?.("data-latex");
+
+  if (dataTex?.trim()) {
+    return toReadableSearchText(dataTex);
+  }
+
+  const ariaLabel = element.getAttribute?.("aria-label");
+
+  if (ariaLabel?.trim()) {
+    return toReadableSearchText(ariaLabel);
+  }
+
+  const title = element.getAttribute?.("title");
+
+  if (title?.trim()) {
+    return toReadableSearchText(title);
+  }
+
+  return "";
+}
+
+function rangeIntersectsNode(range, node) {
+  try {
+    return range.intersectsNode(node);
+  } catch {
+    return false;
+  }
+}
+
+function shouldPreferMathText(rawText, mathText) {
+  if (!rawText) {
+    return true;
+  }
+
+  if (/\\[A-Za-z]+|[\^_{}]/.test(mathText) && mathText.length > rawText.length) {
+    return true;
+  }
+
+  return rawText.length <= 3 && mathText.length > rawText.length;
+}
+
+function appendMissingMathText(text, mathTexts) {
+  const normalized = normalizeSearchText(text);
+  const missingMathTexts = dedupeTexts(mathTexts)
+    .filter((mathText) => !normalized.includes(mathText));
+
+  return normalizeSearchText([normalized, ...missingMathTexts].filter(Boolean).join(" "));
+}
+
+function dedupeTexts(texts) {
+  const seen = new Set();
+  const result = [];
+
+  for (const text of texts) {
+    const normalized = normalizeSearchText(text);
+    const key = normalized.toLowerCase();
+
+    if (!normalized || seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    result.push(normalized);
+  }
+
+  return result;
+}
+
 function acceptSelectedText(text, statusText) {
-  const selectedText = text.trim();
+  const selectedText = toReadableSearchText(text);
 
   if (!selectedText) {
     return;
@@ -263,7 +460,7 @@ function renderSession(data) {
     button.addEventListener("click", () => renderSessionDetail(item, items));
 
     const title = document.createElement("strong");
-    title.textContent = compactText(item.selected_text || "\u672a\u547d\u540d\u8bb0\u5f55");
+    title.textContent = compactText(toReadableSearchText(item.selected_text || "\u672a\u547d\u540d\u8bb0\u5f55"));
     button.appendChild(title);
 
     const meta = document.createElement("span");
@@ -301,7 +498,7 @@ function renderSessionDetail(item, allItems) {
 
   const title = document.createElement("p");
   title.className = "sbc-session-detail-title";
-  title.textContent = compactText(item.selected_text || "\u672a\u547d\u540d\u8bb0\u5f55");
+  title.textContent = compactText(toReadableSearchText(item.selected_text || "\u672a\u547d\u540d\u8bb0\u5f55"));
   result.appendChild(title);
 
   const meta = document.createElement("p");
@@ -440,8 +637,15 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
 
     const exactTitle = document.createElement("span");
     exactTitle.className = "sbc-exact-title";
-    exactTitle.textContent = exactSearchText;
+    exactTitle.textContent = "\u641c\u7d22\u5168\u6587";
     exactLinks.appendChild(exactTitle);
+
+    const fullText = document.createElement("textarea");
+    fullText.className = "sbc-full-search-text";
+    fullText.readOnly = true;
+    fullText.rows = Math.min(8, Math.max(3, Math.ceil(exactSearchText.length / 36)));
+    fullText.value = exactSearchText;
+    exactLinks.appendChild(fullText);
 
     const links = document.createElement("div");
     links.className = "sbc-study-links";
@@ -456,13 +660,94 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
 }
 
 function buildExactSearchText(text) {
-  const normalized = text.replace(/\s+/g, " ").trim();
+  return toReadableSearchText(text);
+}
 
-  if (!normalized || normalized.length > EXACT_TEXT_LIMIT) {
+function normalizeSearchText(text) {
+  return text
+    .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, "")
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t\r\n]+/g, " ")
+    .trim();
+}
+
+function toReadableSearchText(text) {
+  let readable = normalizeSearchText(text);
+
+  if (!readable) {
     return "";
   }
 
-  return normalized;
+  readable = readable
+    .replace(/\$\$([^$]+)\$\$/g, " $1 ")
+    .replace(/\$([^$]+)\$/g, " $1 ")
+    .replace(/\\\((.*?)\\\)/g, " $1 ")
+    .replace(/\\\[(.*?)\\\]/g, " $1 ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/#{1,6}\s*/g, "")
+    .replace(/^\s*[-*+]\s+/g, "");
+
+  readable = replaceLatexFractions(readable);
+  readable = replaceLatexSqrts(readable);
+  readable = replaceMathSymbols(readable);
+  readable = replaceLatexPowersAndSubscripts(readable);
+
+  return normalizeSearchText(
+    readable
+      .replace(/\\cdot\b/g, "乘以")
+      .replace(/\\times\b/g, "乘以")
+      .replace(/\\div\b/g, "除以")
+      .replace(/\\pm\b/g, "正负")
+      .replace(/\\leq?\b/g, "小于等于")
+      .replace(/\\geq?\b/g, "大于等于")
+      .replace(/\\neq\b/g, "不等于")
+      .replace(/\\approx\b/g, "约等于")
+      .replace(/\\infty\b/g, "无穷")
+      .replace(/\\rightarrow\b|\\to\b/g, "到")
+      .replace(/\\left\b|\\right\b/g, "")
+      .replace(/\\,/g, " ")
+      .replace(/[{}]/g, "")
+      .replace(/\\([A-Za-z]+)/g, "$1"),
+  );
+}
+
+function replaceLatexSqrts(text) {
+  let result = text;
+  result = result.replace(/\\sqrt\s*\{([^{}]+)\}/g, "根号$1");
+  result = result.replace(/\\sqrt\s+([A-Za-z0-9.]+)/g, "根号$1");
+  return result;
+}
+
+function replaceMathSymbols(text) {
+  let result = text;
+  result = result.replace(/√\s*\(([^)]+)\)/g, "根号$1");
+  result = result.replace(/√\s*([A-Za-z0-9.]+)/g, "根号$1");
+  result = result.replace(/≤/g, "小于等于");
+  result = result.replace(/≥/g, "大于等于");
+  result = result.replace(/≠/g, "不等于");
+  result = result.replace(/≈/g, "约等于");
+  result = result.replace(/∞/g, "无穷");
+  result = result.replace(/→/g, "到");
+  return result;
+}
+
+function replaceLatexFractions(text) {
+  let result = text;
+  result = result.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "$1除以$2");
+  return result;
+}
+
+function replaceLatexPowersAndSubscripts(text) {
+  let result = text;
+  result = result.replace(/\^\{([^{}]+)\}/g, "的$1次方");
+  result = result.replace(/\^([A-Za-z0-9])/g, "的$1次方");
+  result = result.replace(/_\{([^{}]+)\}/g, "下标$1");
+  result = result.replace(/_([A-Za-z0-9])/g, "下标$1");
+  return result;
 }
 
 function buildExactStudyLinks(text) {
@@ -483,6 +768,46 @@ function buildExactStudyLinks(text) {
       label: "\u67e5\u51fa\u5904",
       className: "sbc-link-domestic",
       url: buildExactBingUrl(text),
+    },
+    {
+      label: "\u77e5\u4e4e",
+      className: "sbc-link-domestic",
+      url: `https://www.zhihu.com/search?type=content&q=${encodedText}`,
+    },
+    {
+      label: "Google*",
+      className: "sbc-link-limited",
+      url: `https://www.google.com/search?q=${encodedText}`,
+    },
+    {
+      label: "\u5b98\u65b9\u6587\u6863*",
+      className: "sbc-link-limited",
+      url: `https://www.google.com/search?q=${encodedText}%20official%20docs`,
+    },
+    {
+      label: "\u7ef4\u57fa\u767e\u79d1*",
+      className: "sbc-link-limited",
+      url: `https://en.wikipedia.org/w/index.php?search=${encodedText}`,
+    },
+    {
+      label: "GitHub*",
+      className: "sbc-link-limited",
+      url: `https://github.com/search?q=${encodedText}&type=repositories`,
+    },
+    {
+      label: "Stack Overflow*",
+      className: "sbc-link-limited",
+      url: `https://stackoverflow.com/search?q=${encodedText}`,
+    },
+    {
+      label: "\u53ef\u6c57\u5b66\u9662*",
+      className: "sbc-link-limited",
+      url: `https://www.khanacademy.org/search?page_search_query=${encodedText}`,
+    },
+    {
+      label: "MIT OCW*",
+      className: "sbc-link-limited",
+      url: `https://ocw.mit.edu/search/?q=${encodedText}`,
     },
   ];
 }
