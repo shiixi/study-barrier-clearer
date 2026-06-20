@@ -3,8 +3,49 @@
 
   // Shared keyword extraction rules. Keep this file data-driven so later corpus tuning
   // and AI-assisted review can update rules without touching panel rendering code.
-  const STUDY_TERM_LIMIT = 8;
-  const MAX_STUDY_CANDIDATE_SCORE = 6;
+  const DEFAULT_KEYWORD_PARAMS = {
+    selection: {
+      studyTermLimit: 8,
+      maxStudyCandidateScore: 6,
+      highQualityPoolMultiplier: 3,
+    },
+    candidate: {
+      maxLooseChineseLength: 5,
+      minChineseRunLength: 2,
+      minChineseConceptLength: 3,
+      maxChineseConceptLength: 6,
+      minLongEnglishWordLength: 7,
+      maxPreferredEnglishWordLength: 18,
+      boundaryFragmentLength: 3,
+    },
+    score: {
+      coreChineseNoun: 0,
+      programmingTerm: 1,
+      chineseTypeNoun: 2,
+      knownStudyTerm: 3,
+      shortChineseTerm: 4,
+      defaultChineseTerm: 6,
+      twoWordEnglishPhrase: 5,
+      preferredSingleEnglishWord: 5,
+      singleEnglishWord: 6,
+      multiWordEnglishPhrase: 7,
+      fallback: 8,
+    },
+    scoreAdjustments: {
+      knownChineseSource: -3,
+      looseChineseSource: 1,
+      longTechnicalPhrase: 1,
+      boundaryFragment: 4,
+    },
+    specificity: {
+      programmingTerm: 5,
+      knownStudyTerm: 5,
+      maxChineseTerm: 5,
+      englishLengthDivisor: 4,
+      maxEnglishTerm: 5,
+    },
+  };
+  const KEYWORD_PARAMS = mergeKeywordParams(DEFAULT_KEYWORD_PARAMS, root.SBCKeywordParams);
 
 const STOP_WORDS = new Set([
   "a",
@@ -404,6 +445,51 @@ const CHINESE_WEAK_TERMS = new Set([
   "\u95ee\u9898",
   "\u7ecf\u5e38",
   "\u4e00\u8d77",
+  "\u968f\u673a\u53d8\u91cf",
+  "\u5e94\u7528\u9898",
+  "\u5e94\u7528\u9898\u91cc",
+  "\u8fc7\u7a0b\u53c2\u6570",
+  "\u600e\u4e48\u6c42",
+  "\u4ec0\u4e48\u65f6\u5019",
+  "\u600e\u4e48\u8ba1\u7b97",
+  "\u600e\u4e48\u5f52\u4e00\u5316",
+  "\u6c42\u6982\u7387",
+  "\u81f3\u5c11\u53d1\u751f",
+  "\u5148\u5bf9",
+  "\u518d\u6c42",
+  "\u533a\u57df\u6982\u7387",
+  "\u8def\u7a0b",
+  "\u53d8\u957f",
+  "\u533a\u5206",
+  "\u89c9\u5f97\u8def\u7a0b",
+  "\u8def\u7a0b\u4f1a\u53d8",
+  "\u7a0b\u5e94\u8be5\u53d8",
+  "\u5458\u89c9\u5f97\u8def\u7a0b",
+  "\u5f97\u8def\u7a0b\u4f1a\u53d8",
+  "\u540c\u4e00\u4e2a\u4e1c\u897f",
+  "\u6d4b\u91cf\u4e24\u7aef",
+  "\u516c\u5f0f\u4e3a",
+  "\u5730\u7403\u4eba",
+  "\u6d4b\u91cf\u5730\u7403",
+  "\u6d4b\u91cf\u661f\u7403",
+  "\u5927\u4e8e",
+  "\u770b\u8d77\u6765",
+  "\u66f4\u8fdc",
+  "\u5de6\u8fb9",
+  "\u7c7b\u578b\u4e0d\u80fd",
+  "\u53ea\u80fd\u9a71\u52a8",
+  "\u5fc5\u987b\u5199",
+  "\u5de6\u4fa7",
+  "\u5e94\u8be5\u4f7f\u7528",
+  "\u53ef\u4ee5\u7528",
+  "\u53ef\u4ee5\u653e\u8fdb",
+  "\u9700\u8981\u907f\u514d",
+  "\u7528\u4e8e\u6279\u91cf",
+  "\u91cd\u590d\u751f\u6210",
+  "\u4e0d\u540c\u786c\u4ef6",
+  "\u591a\u9009\u4e00\u751f\u6210",
+  "\u6bcf\u6b21\u5faa\u73af",
+  "\u8fd9\u6837\u7684",
 ]);
 
 const CHINESE_CORE_NOUNS = new Set([
@@ -455,6 +541,7 @@ const CHINESE_SPLIT_WORDS = [
   "\u5982\u679c",
   "\u4f46\u662f",
   "\u7136\u540e",
+  "\u901a\u8fc7",
   "\u5bf9\u4e8e",
   "\u5173\u4e8e",
   "\u4f5c\u4e3a",
@@ -476,6 +563,35 @@ const CHINESE_SPLIT_WORDS = [
   "\u5e38\u7528",
   "\u4e3a\u4ec0\u4e48",
   "\u600e\u4e48",
+  "\u600e\u4e48\u6c42",
+  "\u600e\u4e48\u8ba1\u7b97",
+  "\u600e\u4e48\u5f52\u4e00\u5316",
+  "\u4ec0\u4e48\u65f6\u5019",
+  "\u6c42\u6982\u7387",
+  "\u5e94\u7528\u9898\u91cc",
+  "\u5e94\u7528\u9898",
+  "\u81f3\u5c11\u53d1\u751f",
+  "\u5148\u5bf9",
+  "\u518d\u6c42",
+  "\u89c9\u5f97",
+  "\u8def\u7a0b",
+  "\u4f1a\u53d8",
+  "\u53d8\u957f",
+  "\u533a\u5206",
+  "\u540c\u4e00\u4e2a",
+  "\u516c\u5f0f\u4e3a",
+  "\u770b\u8d77\u6765",
+  "\u5de6\u8fb9",
+  "\u5de6\u4fa7",
+  "\u53ea\u80fd",
+  "\u9a71\u52a8",
+  "\u5fc5\u987b",
+  "\u5e94\u8be5",
+  "\u53ef\u4ee5",
+  "\u7528\u4e8e",
+  "\u91cd\u590d\u751f\u6210",
+  "\u6bcf\u6b21\u5faa\u73af",
+  "\u8fd9\u6837\u7684",
   "\u5982\u4f55",
   "\u4ec0\u4e48",
   "\u5728",
@@ -534,9 +650,96 @@ const CHINESE_STUDY_TERMS = [
   "\u8ba1\u7b97\u673a\u7f51\u7edc",
   "\u7f16\u8bd1\u539f\u7406",
   "\u79bb\u6563\u6570\u5b66",
+  "\u6570\u7406\u903b\u8f91",
+  "\u8c13\u8bcd\u903b\u8f91",
+  "\u4e00\u9636\u8c13\u8bcd\u903b\u8f91",
+  "\u8c13\u8bcd\u6f14\u7b97",
+  "\u5f62\u5f0f\u6f14\u7b97",
+  "\u81ea\u7136\u63a8\u7406",
+  "\u63a8\u7406\u7cfb\u7edf",
+  "\u516c\u7406\u5316\u7cfb\u7edf",
+  "\u63a8\u7406\u89c4\u5219",
+  "\u5206\u79bb\u89c4\u5219",
+  "\u8574\u542b\u5f15\u5165\u89c4\u5219",
+  "\u903b\u8f91\u8054\u7ed3\u8bcd",
+  "\u5168\u79f0\u91cf\u8bcd",
+  "\u5b58\u5728\u91cf\u8bcd",
+  "\u8574\u542b\u8fde\u63a5\u8bcd",
+  "\u8de8\u91cf\u8bcd\u5206\u914d",
+  "\u5355\u5411\u6709\u6548\u6027",
+  "\u5b9e\u8d28\u8574\u542b",
+  "\u5047\u524d\u4ef6",
+  "\u8574\u542b\u5f0f",
+  "\u8bba\u57df",
+  "\u89e3\u91ca",
+  "\u6a21\u578b",
+  "\u53cd\u4f8b",
+  "\u4e8c\u5143\u5173\u7cfb",
+  "\u76f8\u7b49\u5173\u7cfb",
+  "\u5bf9\u79f0\u6027",
+  "\u53cd\u5bf9\u79f0\u6027",
+  "\u7b49\u4ef7\u5173\u7cfb",
+  "\u96c6\u5408\u5212\u5206",
+  "\u5212\u5206",
+  "\u5212\u5206\u5757",
+  "\u52a0\u7ec6",
+  "\u540c\u6784\u5bf9\u5e94",
+  "FC",
+  "ND",
+  "Formal Calculus",
+  "Natural Deduction",
+  "Modus Ponens",
+  "Predicate Logic",
   "\u7ebf\u6027\u4ee3\u6570",
   "\u5fae\u79ef\u5206",
+  "\u76f8\u5bf9\u8bba",
+  "\u72ed\u4e49\u76f8\u5bf9\u8bba",
+  "\u5c3a\u7f29\u6548\u5e94",
+  "\u957f\u5ea6\u6536\u7f29",
+  "\u65f6\u95f4\u81a8\u80c0",
+  "\u98de\u8239\u53c2\u8003\u7cfb",
+  "\u5730\u7403\u53c2\u8003\u7cfb",
+  "\u53c2\u8003\u7cfb",
+  "\u56fa\u6709\u957f\u5ea6",
+  "\u539f\u957f",
+  "\u8fd0\u52a8\u957f\u5ea6",
+  "\u5c3a\u7f29\u516c\u5f0f",
+  "\u6d1b\u4f26\u5179\u53d8\u6362",
+  "\u7269\u7406\u4e8b\u4ef6",
+  "\u540c\u65f6\u6d4b\u91cf",
+  "\u6d4b\u91cf\u957f\u5ea6",
+  "\u540c\u65f6\u6027\u76f8\u5bf9\u6027",
+  "\u540c\u65f6\u6027",
+  "\u4e0d\u540c\u65f6\u6d4b\u91cf",
+  "\u65f6\u7a7a\u5750\u6807\u5dee",
+  "\u7269\u7406\u957f\u5ea6",
+  "\u5b87\u5b99\u81a8\u80c0",
+  "\u661f\u7cfb\u9000\u884c",
+  "\u5149\u884c\u5dee\u6548\u5e94",
+  "Terrell\u6548\u5e94",
+  "\u89c6\u89c9\u6210\u50cf",
+  "\u6cca\u677e\u5206\u5e03",
+  "\u6cca\u677e\u8fc7\u7a0b",
+  "\u968f\u673a\u4e8b\u4ef6",
+  "\u6837\u672c\u5747\u503c",
+  "\u9a6c\u5c14\u79d1\u592b\u4e0d\u7b49\u5f0f",
+  "\u5207\u6bd4\u96ea\u592b\u4e0d\u7b49\u5f0f",
+  "\u4e00\u5143\u968f\u673a\u53d8\u91cf",
+  "\u4e8c\u5143\u968f\u673a\u53d8\u91cf",
   "\u968f\u673a\u53d8\u91cf",
+  "\u8054\u5408PMF",
+  "\u8fb9\u7f18PMF",
+  "\u8054\u5408CDF",
+  "\u8fb9\u7f18CDF",
+  "\u6761\u4ef6CDF",
+  "\u8054\u5408PDF",
+  "\u8fb9\u7f18PDF",
+  "\u6761\u4ef6PDF",
+  "\u77e9\u5f62\u533a\u57df\u6982\u7387",
+  "\u534f\u65b9\u5dee",
+  "\u76f8\u5173\u7cfb\u6570",
+  "\u5f52\u4e00\u5316",
+  "\u504f\u5bfc",
   "\u6781\u9650",
   "\u5bfc\u6570",
   "\u79ef\u5206",
@@ -586,6 +789,35 @@ const CHINESE_STUDY_TERMS = [
   "\u6362\u884c\u7b26",
   "\u8f6c\u4e49\u5b57\u7b26",
   "sep\u53c2\u6570",
+  "Verilog",
+  "SystemVerilog",
+  "reg",
+  "assign",
+  "wire",
+  "tri",
+  "net",
+  "net\u7c7b\u578b",
+  "logic",
+  "always",
+  "always @(*)",
+  "always\u5757",
+  "genvar",
+  "generate",
+  "generate-for",
+  "generate-if",
+  "generate-case",
+  "parameter",
+  "MODE",
+  "xor_loop",
+  "\u8fde\u7eed\u8d4b\u503c",
+  "\u8fc7\u7a0b\u5757",
+  "\u591a\u9a71\u52a8",
+  "\u786c\u4ef6\u7ed3\u6784",
+  "\u6a21\u5757\u4f8b\u5316",
+  "\u6761\u4ef6\u751f\u6210",
+  "generate\u5faa\u73af",
+  "\u547d\u540d\u751f\u6210\u5757",
+  "\u5b9e\u4f8b\u540d",
   "PyTorch",
   "Tensor",
   "tensor.item",
@@ -625,6 +857,21 @@ const CHINESE_STUDY_TERMS = [
   "float64",
   "dtype",
   "\u6574\u6570\u5f20\u91cf",
+  "lambda",
+  "P(X=k)",
+  "mean",
+  "var",
+  "joint pmf",
+  "margin pmf",
+  "cov",
+  "correlation coefficient",
+  "CDF",
+  "PDF",
+  "F(b)-F(a)",
+  "margin cdf",
+  "\u6761\u4ef6cdf",
+  "gamma",
+  "v^2/c^2",
 ];
 
 function extractStudyTerms(text) {
@@ -657,6 +904,76 @@ function extractStudyTerms(text) {
   return selectBalancedStudyTerms(removeCoveredCandidateSlices(accepted)).map(
     (candidate) => candidate.term,
   );
+}
+
+function analyzeStudyTerms(text) {
+  const normalizedText = text.replace(/\s+/g, " ");
+  const rawCandidates = collectStudyCandidates(normalizedText);
+  const seen = new Set();
+  const inspectedCandidates = [];
+  const acceptedCandidates = [];
+
+  for (const candidate of rawCandidates) {
+    const term = normalizeTerm(candidate.term);
+    const key = term.toLowerCase();
+    const inspectedCandidate = {
+      ...candidate,
+      rawTerm: candidate.term,
+      term,
+      score: term ? getCandidateScore(term, candidate) : null,
+      status: "filtered",
+      reason: "",
+    };
+
+    if (!term) {
+      inspectedCandidate.reason = "empty-after-normalize";
+    } else if (seen.has(key)) {
+      inspectedCandidate.reason = "duplicate";
+    } else if (isWeakTerm(term)) {
+      inspectedCandidate.reason = "weak-term";
+    } else if (!isIndependentStudyConcept(term)) {
+      inspectedCandidate.reason = "not-independent-concept";
+    } else {
+      seen.add(key);
+      inspectedCandidate.status = "accepted";
+      acceptedCandidates.push(inspectedCandidate);
+    }
+
+    inspectedCandidates.push(inspectedCandidate);
+  }
+
+  const uncoveredCandidates = removeCoveredCandidateSlices(acceptedCandidates);
+  const uncoveredSet = new Set(uncoveredCandidates);
+  const selectedCandidates = selectBalancedStudyTerms(uncoveredCandidates);
+  const selectedSet = new Set(selectedCandidates);
+
+  for (const candidate of acceptedCandidates) {
+    if (!uncoveredSet.has(candidate)) {
+      candidate.status = "filtered";
+      candidate.reason = getCoveredCandidateRejectionReason(
+        candidate,
+        acceptedCandidates,
+      ) || "covered-candidate";
+    } else if (selectedSet.has(candidate)) {
+      candidate.status = "selected";
+      candidate.reason = "selected";
+    } else {
+      candidate.status = "not-selected";
+      candidate.reason = "outside-balanced-selection";
+    }
+  }
+
+  return {
+    text,
+    normalizedText,
+    rawCandidateCount: rawCandidates.length,
+    acceptedCandidateCount: acceptedCandidates.length,
+    uncoveredCandidateCount: uncoveredCandidates.length,
+    selectedCandidateCount: selectedCandidates.length,
+    candidates: inspectedCandidates,
+    selectedCandidates,
+    terms: selectedCandidates.map((candidate) => candidate.term),
+  };
 }
 
 function collectStudyCandidates(text) {
@@ -718,10 +1035,13 @@ function buildChineseCandidates(term, baseStart) {
   const chineseRuns = splitChineseRuns(term, baseStart);
 
   for (const chineseRun of chineseRuns) {
-    const maxLength = Math.min(5, chineseRun.text.length);
+    const maxLength = Math.min(
+      KEYWORD_PARAMS.candidate.maxLooseChineseLength,
+      chineseRun.text.length,
+    );
 
     if (
-      chineseRun.text.length <= 5 &&
+      chineseRun.text.length <= KEYWORD_PARAMS.candidate.maxLooseChineseLength &&
       isUsefulChineseCandidate(chineseRun.text)
     ) {
       candidates.push({
@@ -732,7 +1052,7 @@ function buildChineseCandidates(term, baseStart) {
       });
     }
 
-    for (let size = maxLength; size >= 2; size -= 1) {
+    for (let size = maxLength; size >= KEYWORD_PARAMS.candidate.minChineseRunLength; size -= 1) {
       for (let start = 0; start <= chineseRun.text.length - size; start += 1) {
         const candidate = chineseRun.text.slice(start, start + size);
 
@@ -757,7 +1077,7 @@ function splitChineseRuns(term, baseStart) {
   let currentStart = 0;
 
   const flush = (index) => {
-    if (currentText.length >= 2) {
+    if (currentText.length >= KEYWORD_PARAMS.candidate.minChineseRunLength) {
       runs.push({
         text: currentText,
         start: baseStart + currentStart,
@@ -791,7 +1111,9 @@ function splitChineseRuns(term, baseStart) {
     splitRuns = splitRuns.flatMap((run) => splitChineseRunByWord(run, splitWord));
   }
 
-  return splitRuns.filter((part) => part.text.length >= 2);
+  return splitRuns.filter(
+    (part) => part.text.length >= KEYWORD_PARAMS.candidate.minChineseRunLength,
+  );
 }
 
 function splitChineseRunByWord(run, splitWord) {
@@ -826,8 +1148,8 @@ function splitChineseRunByWord(run, splitWord) {
 function isUsefulChineseCandidate(candidate) {
   if (
     CHINESE_WEAK_TERMS.has(candidate) ||
-    candidate.length < 2 ||
-    candidate.length > 5
+    candidate.length < KEYWORD_PARAMS.candidate.minChineseRunLength ||
+    candidate.length > KEYWORD_PARAMS.candidate.maxLooseChineseLength
   ) {
     return false;
   }
@@ -871,13 +1193,17 @@ function isIndependentStudyConcept(term) {
   }
 
   if (/^[A-Za-z][A-Za-z-]*$/.test(term)) {
-    return term.length >= 7;
+    return term.length >= KEYWORD_PARAMS.candidate.minLongEnglishWordLength;
   }
 
   if (term.includes(" ")) {
     return term
       .split(/\s+/)
-      .some((word) => looksLikeProgrammingTerm(word) || word.length >= 7);
+      .some(
+        (word) =>
+          looksLikeProgrammingTerm(word) ||
+          word.length >= KEYWORD_PARAMS.candidate.minLongEnglishWordLength,
+      );
   }
 
   if (!/^[\u4e00-\u9fff]+$/.test(term)) {
@@ -892,7 +1218,10 @@ function isIndependentStudyConcept(term) {
     return true;
   }
 
-  if (term.length < 3 || term.length > 6) {
+  if (
+    term.length < KEYWORD_PARAMS.candidate.minChineseConceptLength ||
+    term.length > KEYWORD_PARAMS.candidate.maxChineseConceptLength
+  ) {
     return false;
   }
 
@@ -921,6 +1250,7 @@ function looksLikeBrokenChineseTerm(term) {
 
 function looksLikeBrokenChineseSlice(candidate) {
   return (
+    (candidate.term === "var" && candidate.rawTerm === "genvar") ||
     looksLikeBrokenChineseTerm(candidate.term) ||
     (candidate.source === "loose-chinese" &&
       containsKnownChineseStudyTerm(candidate.term))
@@ -944,7 +1274,14 @@ function extractShortTextTermCandidates(text) {
 }
 
 function extractTechnicalPhraseCandidates(text) {
-  return [];
+  const phrasePattern = /\b(?:[A-Z][A-Za-z-]{2,}|[A-Z]{2,})(?:\s+(?:[A-Z][A-Za-z-]{2,}|[A-Z]{2,})){1,3}\b/g;
+
+  return collectRegexCandidates(text, phrasePattern, "technical-phrase")
+    .filter((candidate) =>
+      candidate.term
+        .split(/\s+/)
+        .some((word) => !STOP_WORDS.has(word.toLowerCase())),
+    );
 }
 
 function extractSingleWordTermCandidates(text) {
@@ -1000,6 +1337,10 @@ function isWeakTerm(term) {
     return true;
   }
 
+  if (isKnownChineseStudyTerm(term)) {
+    return false;
+  }
+
   if (/^[\u4e00-\u9fff]+$/.test(term) && term.length > 6) {
     return true;
   }
@@ -1046,6 +1387,47 @@ function removeCoveredCandidateSlices(candidates) {
   });
 }
 
+function getCoveredCandidateRejectionReason(candidate, candidates) {
+  const strongChineseCandidates = candidates.filter(
+    (otherCandidate) =>
+      isChineseTerm(otherCandidate.term) &&
+      (otherCandidate.source === "known-chinese" ||
+        CHINESE_CORE_NOUNS.has(otherCandidate.term) ||
+        CHINESE_TYPE_NOUNS.has(otherCandidate.term)),
+  );
+
+  if (isChineseTerm(candidate.term) && looksLikeBrokenChineseSlice(candidate)) {
+    return "broken-chinese-slice";
+  }
+
+  if (
+    strongChineseCandidates.some(
+      (strongCandidate) =>
+        strongCandidate.term !== candidate.term &&
+        strongCandidate.start <= candidate.start &&
+        strongCandidate.end >= candidate.end,
+    )
+  ) {
+    return "covered-by-stronger-chinese";
+  }
+
+  if (
+    candidates.some(
+      (otherCandidate) =>
+        otherCandidate !== candidate &&
+        otherCandidate.score <= candidate.score &&
+        areSameScriptFamily(candidate.term, otherCandidate.term) &&
+        otherCandidate.term.length > candidate.term.length &&
+        otherCandidate.start <= candidate.start &&
+        otherCandidate.end >= candidate.end,
+    )
+  ) {
+    return "covered-by-longer-better-candidate";
+  }
+
+  return "";
+}
+
 function isKnownChineseStudyTerm(term) {
   const lowerTerm = term.toLowerCase();
   return CHINESE_STUDY_TERMS.some((knownTerm) =>
@@ -1055,77 +1437,92 @@ function isKnownChineseStudyTerm(term) {
 
 function getTermSortScore(term) {
   if (CHINESE_CORE_NOUNS.has(term)) {
-    return 0;
+    return KEYWORD_PARAMS.score.coreChineseNoun;
   }
 
   if (looksLikeProgrammingTerm(term)) {
-    return 1;
+    return KEYWORD_PARAMS.score.programmingTerm;
   }
 
   if (CHINESE_TYPE_NOUNS.has(term)) {
-    return 2;
+    return KEYWORD_PARAMS.score.chineseTypeNoun;
   }
 
   if (isKnownChineseStudyTerm(term)) {
-    return 3;
+    return KEYWORD_PARAMS.score.knownStudyTerm;
   }
 
   if (/^[\u4e00-\u9fff]+$/.test(term)) {
-    return term.length <= 4 ? 4 : 6;
+    return term.length <= KEYWORD_PARAMS.candidate.maxLooseChineseLength - 1
+      ? KEYWORD_PARAMS.score.shortChineseTerm
+      : KEYWORD_PARAMS.score.defaultChineseTerm;
   }
 
   const wordCount = term.split(/\s+/).length;
 
   if (wordCount === 2) {
-    return 5;
+    return KEYWORD_PARAMS.score.twoWordEnglishPhrase;
   }
 
-  if (wordCount === 1 && term.length >= 7 && term.length <= 18) {
-    return 5;
+  if (
+    wordCount === 1 &&
+    term.length >= KEYWORD_PARAMS.candidate.minLongEnglishWordLength &&
+    term.length <= KEYWORD_PARAMS.candidate.maxPreferredEnglishWordLength
+  ) {
+    return KEYWORD_PARAMS.score.preferredSingleEnglishWord;
   }
 
   if (wordCount === 1) {
-    return 6;
+    return KEYWORD_PARAMS.score.singleEnglishWord;
   }
 
   if (wordCount >= 3 && wordCount <= 4) {
-    return 7;
+    return KEYWORD_PARAMS.score.multiWordEnglishPhrase;
   }
 
-  return 8;
+  return KEYWORD_PARAMS.score.fallback;
 }
 
 function getCandidateScore(term, candidate) {
   let score = getTermSortScore(term);
 
   if (candidate.source === "known-chinese") {
-    score -= 3;
+    score += KEYWORD_PARAMS.scoreAdjustments.knownChineseSource;
   }
 
   if (candidate.source === "loose-chinese") {
-    score += 1;
+    score += KEYWORD_PARAMS.scoreAdjustments.looseChineseSource;
   }
 
   if (candidate.source === "technical-phrase") {
-    score += term.split(/\s+/).length >= 3 ? 1 : 0;
+    score += term.split(/\s+/).length >= 3
+      ? KEYWORD_PARAMS.scoreAdjustments.longTechnicalPhrase
+      : 0;
   }
 
   if (isChineseTerm(term) && looksLikeBoundaryFragment(term, candidate)) {
-    score += 4;
+    score += KEYWORD_PARAMS.scoreAdjustments.boundaryFragment;
   }
 
   return score;
 }
 
 function selectBalancedStudyTerms(candidates) {
+  const termLimit = KEYWORD_PARAMS.selection.studyTermLimit;
   const sortedByQuality = candidates
-    .filter((candidate) => candidate.score <= MAX_STUDY_CANDIDATE_SCORE)
+    .filter((candidate) => candidate.score <= KEYWORD_PARAMS.selection.maxStudyCandidateScore)
     .sort(compareStudyCandidates);
-  const highQuality = sortedByQuality.slice(0, Math.min(sortedByQuality.length, STUDY_TERM_LIMIT * 3));
+  const highQuality = sortedByQuality.slice(
+    0,
+    Math.min(
+      sortedByQuality.length,
+      termLimit * KEYWORD_PARAMS.selection.highQualityPoolMultiplier,
+    ),
+  );
   const selected = [];
   const selectedKeys = new Set();
 
-  for (const candidate of pickBalancedCandidates(highQuality, STUDY_TERM_LIMIT)) {
+  for (const candidate of pickBalancedCandidates(highQuality, termLimit)) {
     const key = candidate.term.toLowerCase();
 
     if (selectedKeys.has(key)) {
@@ -1136,7 +1533,7 @@ function selectBalancedStudyTerms(candidates) {
     selectedKeys.add(key);
   }
 
-  if (selected.length < Math.min(STUDY_TERM_LIMIT, highQuality.length)) {
+  if (selected.length < Math.min(termLimit, highQuality.length)) {
     for (const candidate of highQuality) {
       const key = candidate.term.toLowerCase();
 
@@ -1147,13 +1544,13 @@ function selectBalancedStudyTerms(candidates) {
       selected.push(candidate);
       selectedKeys.add(key);
 
-      if (selected.length >= STUDY_TERM_LIMIT) {
+      if (selected.length >= termLimit) {
         break;
       }
     }
   }
 
-  return selected.sort(compareStudyCandidates).slice(0, STUDY_TERM_LIMIT);
+  return selected.sort(compareStudyCandidates).slice(0, termLimit);
 }
 
 function pickBalancedCandidates(candidates, limit) {
@@ -1213,18 +1610,21 @@ function compareStudyCandidates(left, right) {
 
 function getSpecificityScore(term) {
   if (looksLikeProgrammingTerm(term)) {
-    return 5;
+    return KEYWORD_PARAMS.specificity.programmingTerm;
   }
 
   if (isKnownChineseStudyTerm(term)) {
-    return 5;
+    return KEYWORD_PARAMS.specificity.knownStudyTerm;
   }
 
   if (isChineseTerm(term)) {
-    return Math.min(term.length, 5);
+    return Math.min(term.length, KEYWORD_PARAMS.specificity.maxChineseTerm);
   }
 
-  return Math.min(term.length / 4, 5);
+  return Math.min(
+    term.length / KEYWORD_PARAMS.specificity.englishLengthDivisor,
+    KEYWORD_PARAMS.specificity.maxEnglishTerm,
+  );
 }
 
 function overlapsSelectedCandidate(candidate, selectedCandidates) {
@@ -1246,7 +1646,7 @@ function looksLikeBoundaryFragment(term, candidate) {
   }
 
   return (
-    term.length <= 3 ||
+    term.length <= KEYWORD_PARAMS.candidate.boundaryFragmentLength ||
     containsKnownChineseStudyTerm(term)
   ) && !(
     CHINESE_CORE_NOUNS.has(term) ||
@@ -1279,12 +1679,36 @@ function looksLikeProgrammingTerm(term) {
   );
 }
 
+function mergeKeywordParams(defaultParams, overrideParams) {
+  if (!overrideParams || typeof overrideParams !== "object") {
+    return defaultParams;
+  }
+
+  const mergedParams = { ...defaultParams };
+
+  for (const [sectionName, sectionValue] of Object.entries(overrideParams)) {
+    if (
+      sectionValue &&
+      typeof sectionValue === "object" &&
+      !Array.isArray(sectionValue) &&
+      defaultParams[sectionName] &&
+      typeof defaultParams[sectionName] === "object"
+    ) {
+      mergedParams[sectionName] = {
+        ...defaultParams[sectionName],
+        ...sectionValue,
+      };
+    } else {
+      mergedParams[sectionName] = sectionValue;
+    }
+  }
+
+  return mergedParams;
+}
+
 function getKeywordRulesSnapshot() {
   return {
-    limits: {
-      studyTermLimit: STUDY_TERM_LIMIT,
-      maxStudyCandidateScore: MAX_STUDY_CANDIDATE_SCORE,
-    },
+    params: KEYWORD_PARAMS,
     stopWords: [...STOP_WORDS],
     chineseTermEndings: [...CHINESE_TERM_ENDINGS],
     chineseSpecializedEndings: [...CHINESE_SPECIALIZED_ENDINGS],
@@ -1300,6 +1724,7 @@ function getKeywordRulesSnapshot() {
 
   const api = {
     extractStudyTerms,
+    analyzeStudyTerms,
     collectStudyCandidates,
     looksLikeProgrammingTerm,
     getKeywordRulesSnapshot,

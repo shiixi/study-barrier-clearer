@@ -259,5 +259,388 @@
       "linalg.norm"
     ],
     "notes": "DeepSeek分享记录：linalg.norm、旧torch.norm和dtype问题。"
+  },
+  {
+    "id": "deepseek_probability_poisson",
+    "input_text": "泊松分布应用题里，随机事件在单位时间内平均发生次数为lambda，求P(X=k)、至少发生一次和泊松过程参数。",
+    "expected_terms": [
+      "泊松分布",
+      "随机事件",
+      "lambda",
+      "P(X=k)",
+      "泊松过程"
+    ],
+    "bad_terms": [
+      "应用题里",
+      "过程参数",
+      "至少发生"
+    ],
+    "notes": "DeepSeek分享记录：概率论泊松分布应用题。"
+  },
+  {
+    "id": "deepseek_probability_sample_mean_inequalities",
+    "input_text": "样本均值的mean和var怎么求？马尔科夫不等式和切比雪夫不等式分别什么时候用？",
+    "expected_terms": [
+      "样本均值",
+      "mean",
+      "var",
+      "马尔科夫不等式",
+      "切比雪夫不等式"
+    ],
+    "bad_terms": [
+      "怎么求",
+      "什么时候"
+    ],
+    "notes": "DeepSeek分享记录：样本均值和概率不等式。"
+  },
+  {
+    "id": "deepseek_probability_joint_pmf_covariance",
+    "input_text": "二元随机变量的joint pmf、margin pmf、cov和correlation coefficient怎么计算？",
+    "expected_terms": [
+      "二元随机变量",
+      "joint pmf",
+      "margin pmf",
+      "cov",
+      "correlation coefficient"
+    ],
+    "bad_terms": [
+      "怎么计算",
+      "随机变量"
+    ],
+    "notes": "DeepSeek分享记录：二元离散随机变量、边缘分布、协方差和相关系数。"
+  },
+  {
+    "id": "deepseek_probability_univariate_cdf_pdf",
+    "input_text": "一元随机变量CDF怎么归一化？CDF转PDF后如何用F(b)-F(a)求概率p？",
+    "expected_terms": [
+      "一元随机变量",
+      "CDF",
+      "归一化",
+      "PDF",
+      "F(b)-F(a)"
+    ],
+    "bad_terms": [
+      "怎么归一化",
+      "求概率"
+    ],
+    "notes": "DeepSeek分享记录：一维随机变量CDF、PDF和概率计算。"
+  },
+  {
+    "id": "deepseek_probability_bivariate_cdf_conditional",
+    "input_text": "二元随机变量CDF怎么求矩形区域概率、margin cdf和条件cdf？",
+    "expected_terms": [
+      "二元随机变量",
+      "CDF",
+      "矩形区域概率",
+      "margin cdf",
+      "条件cdf"
+    ],
+    "bad_terms": [
+      "怎么求",
+      "区域概率"
+    ],
+    "notes": "DeepSeek分享记录：二维随机变量CDF、边缘CDF和条件CDF。"
+  },
+  {
+    "id": "deepseek_probability_joint_pdf_conditional_pdf",
+    "input_text": "联合CDF先对x和y求偏导得到联合PDF，再求边缘PDF和条件PDF。",
+    "expected_terms": [
+      "联合CDF",
+      "偏导",
+      "联合PDF",
+      "边缘PDF",
+      "条件PDF"
+    ],
+    "bad_terms": [
+      "先对",
+      "再求"
+    ],
+    "notes": "DeepSeek分享记录：联合CDF到联合PDF、边缘PDF和条件PDF。"
+  },
+  {
+    "id": "deepseek_relativity_length_contraction",
+    "input_text": "相对论里宇航员觉得路程会变长，其实要区分尺缩效应、长度收缩和时间膨胀；飞船参考系中测到的是运动长度。",
+    "expected_terms": [
+      "相对论",
+      "尺缩效应",
+      "长度收缩",
+      "时间膨胀",
+      "飞船参考系",
+      "运动长度"
+    ],
+    "bad_terms": [
+      "路程",
+      "变长",
+      "区分"
+    ],
+    "notes": "DeepSeek分享记录：相对论尺缩问题；图片题面不参与训练。"
+  },
+  {
+    "id": "deepseek_relativity_lorentz_coordinate_length",
+    "input_text": "洛伦兹变换 x'=gamma(x-vt) 计算的是物理事件的坐标，长度必须在同一参考系里同时测量两端。",
+    "expected_terms": [
+      "洛伦兹变换",
+      "gamma",
+      "物理事件",
+      "参考系",
+      "同时测量"
+    ],
+    "bad_terms": [
+      "同一个东西",
+      "测量两端"
+    ],
+    "notes": "DeepSeek分享记录：洛伦兹变换中的坐标不是长度。"
+  },
+  {
+    "id": "deepseek_relativity_proper_moving_length",
+    "input_text": "地球参考系中5光年是固有长度L0，飞船参考系中3光年是运动长度L，尺缩公式为L=L0*sqrt(1-v^2/c^2)。",
+    "expected_terms": [
+      "地球参考系",
+      "固有长度",
+      "飞船参考系",
+      "运动长度",
+      "尺缩公式",
+      "v^2/c^2"
+    ],
+    "bad_terms": [
+      "光年",
+      "公式为"
+    ],
+    "notes": "DeepSeek分享记录：固有长度、运动长度和尺缩公式。"
+  },
+  {
+    "id": "deepseek_relativity_simultaneity",
+    "input_text": "飞船参考系里测量长度时，t'_E和t'_S必须相等，这体现同时性相对性；从飞船看地球人测5光年并不同时。",
+    "expected_terms": [
+      "飞船参考系",
+      "测量长度",
+      "同时性相对性"
+    ],
+    "bad_terms": [
+      "地球人",
+      "不同时"
+    ],
+    "notes": "DeepSeek分享记录：飞船参考系中的同时测量和同时性相对性。"
+  },
+  {
+    "id": "deepseek_relativity_non_simultaneous_coordinate_gap",
+    "input_text": "如果宇航员不同时测量地球和星球的位置，得到的只是时空坐标差，可能大于5光年，但不是物理长度。",
+    "expected_terms": [
+      "不同时测量",
+      "时空坐标差",
+      "物理长度"
+    ],
+    "bad_terms": [
+      "测量地球",
+      "测量星球",
+      "大于"
+    ],
+    "notes": "DeepSeek分享记录：不同时测量得到的是坐标差，不是物理长度。"
+  },
+  {
+    "id": "deepseek_relativity_visual_cosmology_boundaries",
+    "input_text": "宇宙膨胀、星系退行或光行差效应（Terrell效应）可能让视觉成像位置看起来更远，但这不是物理测量长度。",
+    "expected_terms": [
+      "宇宙膨胀",
+      "星系退行",
+      "光行差效应",
+      "Terrell效应",
+      "视觉成像",
+      "物理测量"
+    ],
+    "bad_terms": [
+      "看起来",
+      "更远"
+    ],
+    "notes": "DeepSeek分享记录：视觉现象和宇宙学边界不等于标准尺缩测距。"
+  },
+  {
+    "id": "deepseek_verilog_reg_assign_wire",
+    "input_text": "Verilog中reg类型不能写在assign左边，assign连续赋值只能驱动wire或tri等net类型。",
+    "expected_terms": [
+      "Verilog",
+      "reg",
+      "assign",
+      "连续赋值",
+      "wire",
+      "tri",
+      "net类型"
+    ],
+    "bad_terms": [
+      "左边",
+      "类型不能",
+      "只能驱动"
+    ],
+    "notes": "DeepSeek分享记录：Verilog里reg不能作为assign左值。"
+  },
+  {
+    "id": "deepseek_verilog_always_block_assignment",
+    "input_text": "reg类型的赋值必须写在过程块中，比如always @(*)块里赋值；assign左侧应该使用wire。",
+    "expected_terms": [
+      "reg",
+      "过程块",
+      "always @(*)",
+      "assign",
+      "wire"
+    ],
+    "bad_terms": [
+      "必须写",
+      "左侧",
+      "应该使用"
+    ],
+    "notes": "DeepSeek分享记录：reg赋值要放在过程块中。"
+  },
+  {
+    "id": "deepseek_systemverilog_logic_assign",
+    "input_text": "SystemVerilog中logic可以用assign连续赋值，也可以放进always块，但需要避免多驱动。",
+    "expected_terms": [
+      "SystemVerilog",
+      "logic",
+      "assign",
+      "连续赋值",
+      "always块",
+      "多驱动"
+    ],
+    "bad_terms": [
+      "可以用",
+      "可以放进",
+      "需要避免"
+    ],
+    "notes": "DeepSeek分享记录：SystemVerilog logic比Verilog reg/wire更灵活。"
+  },
+  {
+    "id": "deepseek_verilog_genvar_generate_for",
+    "input_text": "genvar和generate用于批量生成硬件结构，generate-for循环可以重复生成assign或模块例化。",
+    "expected_terms": [
+      "genvar",
+      "generate",
+      "硬件结构",
+      "generate-for",
+      "assign",
+      "模块例化"
+    ],
+    "bad_terms": [
+      "var",
+      "用于批量",
+      "重复生成"
+    ],
+    "notes": "DeepSeek分享记录：genvar/generate-for批量生成硬件结构。"
+  },
+  {
+    "id": "deepseek_verilog_generate_if_case",
+    "input_text": "generate-if根据parameter条件生成不同硬件，generate-case可以按MODE多选一生成。",
+    "expected_terms": [
+      "generate-if",
+      "parameter",
+      "条件生成",
+      "generate-case",
+      "MODE"
+    ],
+    "bad_terms": [
+      "根据",
+      "不同硬件",
+      "多选一生成"
+    ],
+    "notes": "DeepSeek分享记录：generate-if和generate-case。"
+  },
+  {
+    "id": "deepseek_verilog_named_generate_block",
+    "input_text": "generate循环里的begin : xor_loop是命名生成块，每次循环会生成xor_loop[0]、xor_loop[1]这样的实例名。",
+    "expected_terms": [
+      "generate循环",
+      "命名生成块",
+      "xor_loop",
+      "实例名"
+    ],
+    "bad_terms": [
+      "每次循环",
+      "这样的"
+    ],
+    "notes": "DeepSeek分享记录：generate循环中的命名块和实例名。"
+  },
+  {
+    "id": "deepseek_discrete_fc_nd",
+    "input_text": "在离散数学中，FC (Formal Calculus) 和 ND (Natural Deduction) 是两种推理系统：FC强调公理化系统，ND侧重自然推理。",
+    "expected_terms": [
+      "离散数学",
+      "FC",
+      "Formal Calculus",
+      "ND",
+      "Natural Deduction",
+      "推理系统",
+      "公理化系统",
+      "自然推理"
+    ],
+    "bad_terms": [
+      "Calculus",
+      "Natural",
+      "Deduction",
+      "侧重自然"
+    ],
+    "notes": "DeepSeek分享记录：离散数学中FC和ND的区别。"
+  },
+  {
+    "id": "deepseek_discrete_predicate_counterexample",
+    "input_text": "谓词逻辑中，∀x A(x) → ∀x B(x) 不能推出 ∀x (A(x) → B(x))，可以通过论域和解释构造反例。",
+    "expected_terms": [
+      "谓词逻辑",
+      "论域",
+      "解释",
+      "反例"
+    ],
+    "bad_terms": [
+      "通过论域",
+      "不能推出",
+      "构造反例"
+    ],
+    "notes": "DeepSeek分享记录：量词和蕴含式反向不成立，需要构造模型反例。"
+  },
+  {
+    "id": "deepseek_discrete_quantifier_implication",
+    "input_text": "全称量词和蕴含连接词在跨量词分配时只有单向有效性，实质蕴含里假前件会让蕴含式为真。",
+    "expected_terms": [
+      "全称量词",
+      "蕴含连接词",
+      "跨量词分配",
+      "单向有效性",
+      "实质蕴含",
+      "假前件",
+      "蕴含式"
+    ],
+    "bad_terms": [
+      "单向",
+      "为真",
+      "分配时"
+    ],
+    "notes": "DeepSeek分享记录：跨量词分配和实质蕴含。"
+  },
+  {
+    "id": "deepseek_discrete_antisymmetric_equality",
+    "input_text": "相等关系既有对称性，也有反对称性；反对称性的定义是 xRy 且 yRx 推出 x = y。",
+    "expected_terms": [
+      "相等关系",
+      "对称性",
+      "反对称性"
+    ],
+    "bad_terms": [
+      "xRy",
+      "yRx",
+      "推出"
+    ],
+    "notes": "DeepSeek分享记录：相等关系同时具有对称性和反对称性。"
+  },
+  {
+    "id": "deepseek_discrete_equivalence_partition_refinement",
+    "input_text": "T1，T2分别是等价关系R1，R2对应的划分，那么 R1 ⊆ R2 ↔ T1 ≤ T2，表示等价关系越小，对应划分越细。",
+    "expected_terms": [
+      "等价关系",
+      "划分"
+    ],
+    "bad_terms": [
+      "分别是",
+      "对应划分",
+      "越小"
+    ],
+    "notes": "DeepSeek分享记录：等价关系包含关系与划分加细的对应。"
   }
 ]
