@@ -152,6 +152,42 @@
   margin-top: 8px;
 }
 
+#sbc-floating-panel .sbc-learning-analysis {
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid #e5e8ef;
+  border-radius: 6px;
+  background: #fffdf7;
+}
+
+#sbc-floating-panel .sbc-learning-analysis-title {
+  color: #8a5a00;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#sbc-floating-panel .sbc-learning-analysis-block {
+  margin-top: 7px;
+}
+
+#sbc-floating-panel .sbc-learning-analysis-heading {
+  color: #3c4043;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#sbc-floating-panel .sbc-learning-analysis-list {
+  margin: 4px 0 0 18px;
+  padding: 0;
+  color: #3c4043;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+#sbc-floating-panel .sbc-learning-analysis-list li + li {
+  margin-top: 3px;
+}
+
 #sbc-floating-panel .sbc-session-summary,
 #sbc-floating-panel .sbc-session-empty,
 #sbc-floating-panel .sbc-study-summary {

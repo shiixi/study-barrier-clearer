@@ -19,7 +19,7 @@ from schemas import (
 )
 from session_store import add_followup_item, add_session_item
 
-EXPLAIN_MAX_TOKENS = 850
+EXPLAIN_MAX_TOKENS = 1250
 SCAN_MAX_TOKENS = 700
 
 
@@ -32,6 +32,8 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
         response = ExplainResponse(
             answer="这个追问暂时看不出明确问题。请补充你想问的概念、公式或具体疑惑，我再继续解释。",
             key_points=[request.mode],
+            learning_path=[],
+            pitfalls=[],
             cached=False,
             provider="local-guardrail",
             search_queries=[],
@@ -61,14 +63,16 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
     messages = _build_explain_messages(request, selected_text)
 
     try:
-        content = _deepseek_chat(settings, messages, max_tokens=EXPLAIN_MAX_TOKENS, temperature=0.2)
+        content = _deepseek_chat(settings, messages, max_tokens=EXPLAIN_MAX_TOKENS, temperature=0.2, json_mode=True)
     except RuntimeError as error:
         response = ExplainResponse(
             answer=f"AI 请求失败：{error}",
             key_points=["请检查后端网络", "请检查 DeepSeek API Key", request.mode],
+            learning_path=[],
+            pitfalls=[],
             cached=False,
             provider="deepseek-error",
-            search_queries=[selected_text[:80]],
+            search_queries=_build_local_search_queries(selected_text),
         )
         if request.followup_session_id:
             add_followup_item(
@@ -80,13 +84,21 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
             add_session_item(request=request, response=response)
         return response
 
-    answer = _clean_reader_text(content.strip()) or "AI 没有返回解释内容。"
+    data = _parse_json_object(content)
+    answer, key_points, learning_path, pitfalls, search_queries = _normalize_explain_response(
+        data,
+        content,
+        request.mode,
+        selected_text,
+    )
     response = ExplainResponse(
         answer=answer,
-        key_points=_extract_key_points(answer, fallback=request.mode),
+        key_points=key_points,
+        learning_path=learning_path,
+        pitfalls=pitfalls,
         cached=False,
         provider="deepseek",
-        search_queries=_build_explain_search_queries(selected_text),
+        search_queries=search_queries,
     )
     if request.followup_session_id:
         add_followup_item(
@@ -114,6 +126,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "从页面文本中找出最可能阻碍理解、最值得马上补基础的概念。"
                 "不要用规则凑数量，不要挑“概念、定理、算法、公式”这类过泛词。"
                 "优先选择学科术语、专有名词、模型名、方法名、符号表达式、教材中的核心概念。"
+                "同时由你判断每个词适合查什么资料，前端不会再用关键词规则区分学科。"
                 "每个词给用户看的文案必须像一句简短询问，不暴露推理过程。"
                 "返回必须是严格 JSON，不要使用 Markdown。"
             ),
@@ -134,7 +147,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "\"term\":\"扫盲词\","
                 "\"question\":\"需要了解这个词涉及的哪类基础知识吗？\","
                 "\"brief\":\"一句话解释，不超过45个中文字\","
-                "\"search_queries\":[\"适合中文用户的搜索词\",\"更精确的出处或官方资料搜索词\"],"
+                "\"search_queries\":[\"适合中文用户的搜索词\",\"带资料意图的精确搜索词\"],"
                 "\"priority\":1"
                 "}"
                 "]"
@@ -143,7 +156,11 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "- 宁缺毋滥，没有独立概念就少返回。\n"
                 "- 避免动宾短语、连接语义片段、残缺切词。\n"
                 "- 避免只因为频繁出现就入选。\n"
-                "- search_queries 要适合直接搜索，至少一个中文搜索词。\n"
+                "- search_queries 由你负责体现资料类型，不要只返回裸词；每个词给 2 到 4 个可直接搜索的 query，至少一个中文 query。\n"
+                "- 编程、API、框架、工具相关 query 可包含“官方文档”“代码示例”“入门教程”“常见报错”等意图词。\n"
+                "- 数学、公式、证明、算法相关 query 可包含“直观解释”“例题”“证明讲解”“B站讲解”等意图词。\n"
+                "- 英文术语、缩写、专有名词相关 query 可包含“中文释义”“词典”“背景介绍”等意图词。\n"
+                "- 根据页面语境选择最合适的资料意图，不要机械套模板。\n"
                 "- question 面向用户发问，使用“需要了解……”句式，不要使用责备式表达。\n"
                 "- brief 必须短，不要解释一整段。\n"
                 "- priority 取 1 到 5，1 表示最优先。\n\n"
@@ -176,12 +193,22 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
 
 
 def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list[dict[str, str]]:
+    explanation_style_prompt = (
+        "解释正文不要大量复述或改写原文，只在必要时引用少量关键词。"
+        "正文要更像给学生补基础：先把底层原理、机制或因果关系讲清楚，"
+        "再说明它和相邻概念的关系、使用场景、适用边界或自然引申。"
+        "不要只给定义和结论，要补足为什么会这样、它解决什么问题、学习时应把它挂到哪条知识线上。"
+        "内容可以比极简回答更饱满，但不要堆砌无关背景。"
+    )
     system_prompt = _with_ai_skill(
         "你是一个面向中国大学生的实时辅学助手。回答必须用中文，"
         "目标是快速补基础，不写空泛鼓励，不扩展到无关内容。"
-        "输出必须是普通可读文字，不要使用 Markdown 标记。"
-        "公式和物理量必须尽量使用标准符号原样表达，例如 ω、Ω、π、θ、λ、"
-        "k/m、ω²=k/m、f=ω/(2π)，不要把公式改写成 omega、平方、除以这类白话。"
+        f"{explanation_style_prompt}"
+        "answer 字段必须是普通可读文字，不要使用 Markdown 标记。"
+        "数学、物理、工程、统计和编程语境中的公式、变量、单位、上下标、希腊字母、运算符和代码表达式，"
+        "必须尽量保留标准符号和原始写法，例如用 ω、Ω、π、θ、λ、k/m、x²、a_i、f=ω/(2π)、O(n log n)、arr[i]，"
+        "不要改写成 omega、平方、下标 i、除以、括号里的 n 乘 log n 这类白话。"
+        "返回必须是严格 JSON，不要使用 Markdown。"
     )
 
     if request.mode == "follow-up question":
@@ -192,9 +219,12 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     system_prompt
                     + "这是追问场景。原文和已有解释只作为上下文，不是必须复述的内容。"
                     "先识别用户追问真正想问的对象，不能为了贴合上下文强行改写追问。"
+                    "只把乱码、纯符号、重复数字、明显误触或完全无法判断意图的内容视为无效追问。"
+                    "只要追问能看出具体意图，就必须认真回答，不要因为主题跳到新知识点、代码示例或扩展问题而拒答。"
                     "如果追问和原知识点相关，只用一两句话说明关系，然后直接回答追问。"
-                    "如果关系不大，先简短说“二者没太大关系”，然后直接解答新问题。"
-                    "如果追问明显无意义、像误输入或无法判断，直接说明无法判断用户想问什么，并请用户补充。"
+                    "如果关系不大，先简短说明“这和上文关系不大，可以单独看”，然后认真讲解新问题。"
+                    "如果用户要求写代码、举例、换一种讲法或继续展开，都视为有效追问。"
+                    "由你判断追问适合继续查什么资料，代码不会再用固定关键词生成搜索建议。"
                     "不要用大半篇幅重讲原知识点。"
                 ),
             },
@@ -205,14 +235,28 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     f"页面地址：{request.page_url or '未知'}\n"
                     f"用户水平：{request.user_level}\n"
                     "任务：回答用户追问\n\n"
+                    "请返回 JSON，格式如下：\n"
+                    "{"
+                    "\"answer\":\"直接给用户看的追问回答\","
+                    "\"key_points\":[\"回答里的关键点，1到4条\"],"
+                    "\"learning_path\":[\"理解这个回答的脉络，1到3条\"],"
+                    "\"pitfalls\":[\"学习中最可能卡住的问题或误区，1到3条\"],"
+                    "\"search_queries\":[\"适合继续查资料的中文搜索词\",\"带资料意图的精确搜索词\"]"
+                    "}\n\n"
                     "请根据下面的原文、已有解释和追问作答：\n"
                     "- 先判断追问与原知识点的关系，但关系说明最多两句话。\n"
-                    "- 若关系很弱，直接说二者没太大关系，然后回答追问。\n"
-                    "- 若追问只是无意义字符或无法判断意图，不要硬讲原知识点，直接请用户补充问题。\n"
+                    "- 若关系很弱，不要拒答；先说明可以单独看，然后认真回答追问。\n"
+                    "- 若追问要求写代码、举例、类比、继续展开或补充其他基础知识，按有效问题处理。\n"
+                    "- 只有追问只是无意义字符、明显误输入或无法判断意图时，才请用户补充问题。\n"
                     "- 回答重心必须放在“用户追问”本身。\n"
                     "- 不要重复已有解释里的大段内容。\n"
-                    "- 不要使用 Markdown、标题符号、列表符号、代码围栏。\n"
-                    "- 总长度控制在 360 个中文字以内。\n\n"
+                    "- answer 不要大量复述原文或已有解释，要围绕追问补底层原理、关键机制、概念联系和必要引申。\n"
+                    "- 不要使用 Markdown 大标题或复杂排版；如果用户要求代码，可以给简短代码片段。\n"
+                    "- key_points 由你从回答内容中提炼，不要依赖“关键、要点、误区”等固定词。\n"
+                    "- learning_path 要直接给用户分析理解脉络，说明应按什么顺序抓住这个问题。\n"
+                    "- pitfalls 要指出学习中最可能卡住的问题、误区或容易混淆的点，不要泛泛而谈。\n"
+                    "- search_queries 由你根据追问类型生成 1 到 3 个，不要只返回裸词；可包含“官方文档、代码示例、例题、证明讲解、中文释义”等资料意图。\n"
+                    "- answer 正文控制在 650 个中文字以内，允许比简短回答更饱满。\n\n"
                     f"{selected_text}"
                 ),
             },
@@ -230,14 +274,28 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 f"页面地址：{request.page_url or '未知'}\n"
                 f"用户水平：{request.user_level}\n"
                 f"任务：{request.mode}\n\n"
+                "请返回 JSON，格式如下：\n"
+                "{"
+                "\"answer\":\"直接给用户看的简短解释\","
+                "\"key_points\":[\"关键点，1到4条\"],"
+                "\"learning_path\":[\"理解这段内容的脉络，1到3条\"],"
+                "\"pitfalls\":[\"学习中最可能卡住的问题或误区，1到3条\"],"
+                "\"search_queries\":[\"适合继续查资料的中文搜索词\",\"带资料意图的精确搜索词\"]"
+                "}\n\n"
                 "请解释下面选中的内容。结构要求：\n"
-                "先说清它是什么、为什么重要。\n"
-                "再补必要背景和直观理解。\n"
-                "然后给一个贴近大学课程的例子。\n"
-                "最后补一个常见误区或学习提醒。\n"
+                "先用很少的话定位它是什么、为什么重要，不要长篇复述原文。\n"
+                "重点补底层原理、机制或因果关系，说明它为什么成立、解决什么问题。\n"
+                "再说明它和相邻概念的联系、适用边界、使用场景或自然引申。\n"
+                "然后给一个贴近大学课程的例子，最后补一个常见误区或学习提醒。\n"
                 "不要使用 Markdown、标题符号、列表符号、代码围栏。\n"
                 "涉及公式时直接写成可阅读的符号表达，例如 ω²=k/m、T=2π√(m/k)。\n"
-                "总长度控制在 420 个中文字以内。\n\n"
+                "key_points 由你从解释内容中提炼，不要依赖固定标记词。\n"
+                "learning_path 要直接给用户分析理解脉络，说明先抓什么、再看什么、最后怎么用。\n"
+                "pitfalls 要指出学习中最可能遇到的问题、误区或容易混淆的点，不要泛泛而谈。\n"
+                "search_queries 由你判断学习资料意图，每次给 2 到 4 个可直接搜索的 query，至少一个中文 query。\n"
+                "编程/API 可包含“官方文档、代码示例、常见报错”；数学/证明可包含“直观解释、例题、证明讲解、B站讲解”；英文术语可包含“中文释义、词典”。\n"
+                "根据选中内容选择最合适的资料意图，不要机械套模板。\n"
+                "answer 正文控制在 620 个中文字以内，内容要比极简定义更饱满。\n\n"
                 f"选中内容：\n{selected_text}"
             ),
         },
@@ -326,9 +384,11 @@ def _build_missing_key_explanation(
             "密钥只会保存在本机后端的 data/ai_settings.json，不要写进浏览器扩展代码。"
         ),
         key_points=["AI 接口框架已就绪", "等待在 AI 设置中配置 API Key", request.mode],
+        learning_path=["先配置 API Key", "再选中网页内容点击补基础", "之后可继续追问具体疑惑"],
+        pitfalls=["不要把 API Key 写进浏览器扩展代码", "后端未启动或 Key 未配置时不会调用 AI"],
         cached=False,
         provider="local-missing-key",
-        search_queries=_build_explain_search_queries(selected_text),
+        search_queries=_build_local_search_queries(selected_text),
     )
 
 
@@ -346,24 +406,6 @@ def _build_missing_key_scan_response(
         mode=request.mode,
         provider="local-missing-key",
     )
-
-
-def _extract_key_points(content: str, fallback: str) -> list[str]:
-    points: list[str] = []
-
-    for line in content.splitlines():
-        cleaned = line.strip(" -•\t")
-
-        if len(cleaned) < 4:
-            continue
-
-        if any(marker in line for marker in ["关键", "要点", "误区", "例子"]):
-            points.append(cleaned[:80])
-
-        if len(points) >= 5:
-            break
-
-    return points or [fallback]
 
 
 def _parse_json_object(content: str) -> dict:
@@ -388,6 +430,57 @@ def _parse_json_object(content: str) -> dict:
             return {"summary": cleaned[:200], "terms": []}
 
     return data if isinstance(data, dict) else {"summary": "", "terms": []}
+
+
+def _normalize_explain_response(
+    data: dict,
+    raw_content: str,
+    fallback_mode: str,
+    selected_text: str,
+) -> tuple[str, list[str], list[str], list[str], list[str]]:
+    answer = _clean_reader_text(str(data.get("answer") or ""))
+
+    if not answer:
+        answer = _clean_reader_text(raw_content.strip())
+
+    if not answer:
+        answer = "AI 没有返回解释内容。"
+
+    key_points = _normalize_text_list(data.get("key_points"), limit=4, item_limit=80)
+    if not key_points:
+        key_points = [fallback_mode]
+
+    learning_path = _normalize_text_list(data.get("learning_path"), limit=3, item_limit=90)
+    pitfalls = _normalize_text_list(data.get("pitfalls"), limit=3, item_limit=90)
+
+    search_queries = _normalize_text_list(data.get("search_queries"), limit=4, item_limit=100)
+    if not search_queries:
+        search_queries = _build_local_search_queries(selected_text)
+
+    return answer, key_points, learning_path, pitfalls, search_queries
+
+
+def _normalize_text_list(value: object, *, limit: int, item_limit: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+
+    result: list[str] = []
+    seen: set[str] = set()
+
+    for item in value:
+        text = _clean_reader_text(str(item or "")).strip()
+        key = text.lower()
+
+        if not text or key in seen:
+            continue
+
+        seen.add(key)
+        result.append(text[:item_limit])
+
+        if len(result) >= limit:
+            break
+
+    return result
 
 
 def _normalize_terms(raw_terms: object, max_terms: int) -> list[StudyTerm]:
@@ -665,18 +758,13 @@ def _is_low_signal_followup(question: str) -> bool:
     return False
 
 
-def _build_explain_search_queries(text: str) -> list[str]:
+def _build_local_search_queries(text: str) -> list[str]:
     compact = " ".join(text.split())
 
     if not compact:
         return []
 
-    short = compact[:80]
-    return [
-        short,
-        f"{short} 基础解释",
-        f"{short} 例子",
-    ]
+    return [compact[:80]]
 
 
 def _normalize_question(raw: dict, term: str) -> str:

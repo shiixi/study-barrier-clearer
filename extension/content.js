@@ -14,9 +14,6 @@ const LOCKED_SELECTION_VIEWS = new Set([
   "manual-input",
   "session",
   "session-detail",
-  "explanation",
-  "ai-scan",
-  "error",
 ]);
 let selectedScanRequestId = 0;
 let explanationRequestId = 0;
@@ -27,7 +24,7 @@ let sessionRequestId = 0;
 
 let lastSelectedText = "";
 let lastSelectionSignature = "";
-let currentView = "study-links";
+let currentView = "keyword-scan";
 let studyLinksEnabled = DEFAULT_STUDY_LINKS_ENABLED;
 let selectionReadTimer = 0;
 let ignoreSelectionUntil = 0;
@@ -56,7 +53,7 @@ function initPanel() {
       \u8865\u57fa\u7840
     </button>
     <button class="sbc-secondary sbc-one-click" type="button" data-role="one-click-scan-button">
-      \u4e00\u952e\u8bc6\u522b
+      \u66f4\u65b0\u5173\u952e\u8bcd
     </button>
     <button class="sbc-secondary" type="button" data-role="paste-button">
       \u7c98\u8d34\u6587\u672c
@@ -71,7 +68,7 @@ function initPanel() {
       \u5b66\u4e60\u94fe\u63a5\uff1a\u5f00
     </button>
     <div class="sbc-selection" data-role="selection-preview">${RESULT_EMPTY_TEXT}</div>
-    <div class="sbc-result" data-role="result">\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u76f4\u63a5\u9009\u4e2d\u5173\u952e\u8bcd\u3001\u77ed\u8bed\u6216\u4e00\u6bb5\u539f\u6587\uff0c\u6211\u4f1a\u63d0\u4f9b\u5168\u6587\u641c\u7d22\u5165\u53e3\u3002</div>
+    <div class="sbc-result" data-role="result">\u9009\u4e2d\u4e00\u6bb5\u5b66\u4e60\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u5148\u66f4\u65b0\u5173\u952e\u8bcd\u548c\u5b66\u4e60\u94fe\u63a5\u3002\u9700\u8981\u8be6\u7ec6\u8bb2\u89e3\u65f6\uff0c\u518d\u70b9\u201c\u8865\u57fa\u7840\u201d\u3002</div>
   `;
 
   document.documentElement.appendChild(panel);
@@ -366,10 +363,7 @@ function acceptSelectedText(text, statusText, options = {}) {
 
   viewStack = [];
 
-  if (studyLinksEnabled) {
-    renderStudyLinksForText(selectedText);
-  }
-
+  renderKeywordScanShell(selectedText);
   requestSelectedTextAiTerms(selectedText);
 }
 
@@ -485,13 +479,11 @@ function renderExplanation(data) {
     "sbc-answer",
   );
 
+  renderLearningAnalysis(result, data);
   renderFollowupChat(result, data);
 
-  const query = Array.isArray(data.search_queries) && data.search_queries.length > 0
-    ? data.search_queries[0]
-    : lastSelectedText;
-  renderStudyLinksSection(result, query, {
-    includeExactSearch: true,
+  renderStudyQueryLinksSection(result, data.search_queries, {
+    fallbackText: lastSelectedText,
     titleText: "继续查资料",
   });
 }
@@ -537,6 +529,66 @@ function buildExplanationReaderText(data) {
   }
 
   return parts.join("\n");
+}
+
+function renderLearningAnalysis(container, data) {
+  const sections = [
+    {
+      title: "理解脉络",
+      items: normalizeReaderList(data?.learning_path),
+    },
+    {
+      title: "容易卡住",
+      items: normalizeReaderList(data?.pitfalls),
+    },
+  ].filter((section) => section.items.length > 0);
+
+  if (sections.length === 0) {
+    return;
+  }
+
+  const wrapper = document.createElement("section");
+  wrapper.className = "sbc-learning-analysis";
+
+  const title = document.createElement("div");
+  title.className = "sbc-learning-analysis-title";
+  title.textContent = "AI 学习分析";
+  wrapper.appendChild(title);
+
+  for (const section of sections) {
+    const block = document.createElement("div");
+    block.className = "sbc-learning-analysis-block";
+
+    const heading = document.createElement("div");
+    heading.className = "sbc-learning-analysis-heading";
+    heading.textContent = section.title;
+    block.appendChild(heading);
+
+    const list = document.createElement("ol");
+    list.className = "sbc-learning-analysis-list";
+
+    for (const item of section.items) {
+      const listItem = document.createElement("li");
+      listItem.textContent = item;
+      list.appendChild(listItem);
+    }
+
+    block.appendChild(list);
+    wrapper.appendChild(block);
+  }
+
+  container.appendChild(wrapper);
+}
+
+function normalizeReaderList(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => toReaderText(item))
+    .filter(Boolean)
+    .slice(0, 4);
 }
 
 function renderFollowupChat(container, explanationData) {
@@ -858,7 +910,6 @@ function closeAiSettings() {
 function requestSelectedTextAiTerms(selectedText) {
   if (
     currentView === "ai-settings" ||
-    !studyLinksEnabled ||
     selectedText.length < AI_SELECTED_SCAN_MIN_LENGTH
   ) {
     return;
@@ -884,7 +935,7 @@ function requestSelectedTextAiTerms(selectedText) {
     (response) => {
       if (
         requestId !== selectedScanRequestId ||
-        currentView !== "study-links" ||
+        currentView !== "keyword-scan" ||
         lastSelectedText.trim() !== selectedText
       ) {
         return;
@@ -1062,13 +1113,13 @@ function scanStudyTerms(mode) {
 
   if (!context.text) {
     setStatus("无可读文本");
-    currentView = "ai-scan";
+    currentView = "keyword-scan";
     setText("result", "当前页面没有采集到足够的可读文本。可以先选中一段内容，或使用“粘贴文本”。");
     return;
   }
 
-  setStatus("一键识别中");
-  currentView = "ai-scan";
+  setStatus("识别中");
+  currentView = "keyword-scan";
   renderPendingStudyScan(context, mode);
   const requestId = studyScanRequestId + 1;
   studyScanRequestId = requestId;
@@ -1088,7 +1139,7 @@ function scanStudyTerms(mode) {
       payload,
     },
     (response) => {
-      if (requestId !== studyScanRequestId || currentView !== "ai-scan") {
+      if (requestId !== studyScanRequestId || currentView !== "keyword-scan") {
         return;
       }
 
@@ -1107,7 +1158,7 @@ function scanStudyTerms(mode) {
       }
 
       setStatus("AI 完成");
-      currentView = "ai-scan";
+      currentView = "keyword-scan";
       renderStudyScan(response.data, context);
     },
   );
@@ -1327,6 +1378,26 @@ function renderStudyScan(data, context) {
   result.appendChild(list);
 }
 
+function renderKeywordScanShell(selectedText) {
+  const result = getRoleElement("result");
+  result.textContent = "";
+  currentView = "keyword-scan";
+
+  const summary = document.createElement("p");
+  summary.className = "sbc-study-summary";
+  summary.textContent = "正在根据当前选中文本识别关键词。需要详细讲解时，再点“补基础”。";
+  result.appendChild(summary);
+
+  renderStudyLinksSection(result, selectedText, {
+    includeExactSearch: studyLinksEnabled,
+    titleText: "先搜索选中的原文",
+    emptyText: studyLinksEnabled
+      ? "选中内容过长。关键词识别完成后会显示更适合学习的入口。"
+      : "原文搜索入口已关闭。关键词识别完成后会显示更适合学习的入口。",
+    exactFallbackText: "可以先直接搜选中原文。",
+  });
+}
+
 function createStudyTermItem(term) {
   const item = document.createElement("li");
   item.className = "sbc-ai-term-item";
@@ -1362,96 +1433,55 @@ function createStudyTermItem(term) {
 
 function buildStudyLinksForTerm(term) {
   const queries = Array.isArray(term.search_queries)
-    ? term.search_queries.filter(Boolean)
+    ? term.search_queries
+        .map((query) => toReadableSearchText(String(query || "")))
+        .filter(Boolean)
     : [];
-  const primaryQuery = queries[0] || term.term || "";
-  const exactText = toReadableSearchText(primaryQuery);
+  const fallbackQuery = toReadableSearchText(term.term || "");
+  const searchQueries = queries.length > 0
+    ? queries
+    : [fallbackQuery].filter(Boolean);
 
-  return buildAiStudyLinks(term, exactText);
+  return buildAiStudyLinks(searchQueries);
 }
 
-function buildAiStudyLinks(term, queryText) {
-  const encodedText = encodeURIComponent(queryText);
-  const links = [
-    {
-      label: "Bing",
-      className: "sbc-link-domestic",
-      url: `https://www.bing.com/search?q=${encodedText}`,
-    },
-    {
-      label: "百度",
-      className: "sbc-link-domestic",
-      url: `https://www.baidu.com/s?wd=${encodedText}`,
-    },
-  ];
+function buildAiStudyLinks(searchQueries) {
+  const links = [];
 
-  if (isEnglishWordTerm(term.term || queryText)) {
+  searchQueries.slice(0, 3).forEach((query, index) => {
+    const encodedText = encodeURIComponent(query);
+    const suffix = index === 0 ? "" : String(index + 1);
+
     links.push(
       {
-        label: "有道词典",
+        label: `Bing${suffix}`,
         className: "sbc-link-domestic",
-        url: `https://dict.youdao.com/result?word=${encodedText}&lang=en`,
+        url: `https://www.bing.com/search?q=${encodedText}`,
       },
       {
-        label: "剑桥词典",
-        className: "sbc-link-limited",
-        url: `https://dictionary.cambridge.org/dictionary/english-chinese-simplified/${encodeURIComponent((term.term || queryText).trim())}`,
-      },
-    );
-  }
-
-  if (isComputingTerm(queryText)) {
-    links.push(
-      {
-        label: "官方文档",
-        className: "sbc-link-limited",
-        url: `https://www.google.com/search?q=${encodedText}%20official%20documentation`,
-      },
-      {
-        label: "MDN",
-        className: "sbc-link-limited",
-        url: `https://developer.mozilla.org/search?q=${encodedText}`,
-      },
-      {
-        label: "GitHub",
-        className: "sbc-link-limited",
-        url: `https://github.com/search?q=${encodedText}&type=code`,
-      },
-    );
-  }
-
-  if (isMathTerm(queryText)) {
-    links.push(
-      {
-        label: "B站讲解",
+        label: `百度${suffix}`,
         className: "sbc-link-domestic",
-        url: `https://search.bilibili.com/all?keyword=${encodedText}`,
+        url: `https://www.baidu.com/s?wd=${encodedText}`,
+      },
+    );
+  });
+
+  const primaryQuery = searchQueries[0];
+  if (primaryQuery) {
+    const encodedText = encodeURIComponent(primaryQuery);
+    links.push(
+      {
+        label: "查出处",
+        className: "sbc-link-domestic",
+        url: buildExactBingUrl(primaryQuery),
       },
       {
-        label: "可汗学院",
+        label: "Wikipedia",
         className: "sbc-link-limited",
-        url: `https://www.khanacademy.org/search?page_search_query=${encodedText}`,
-      },
-      {
-        label: "3Blue1Brown",
-        className: "sbc-link-limited",
-        url: `https://www.youtube.com/results?search_query=${encodedText}%203Blue1Brown`,
+        url: `https://en.wikipedia.org/w/index.php?search=${encodedText}`,
       },
     );
   }
-
-  links.push(
-    {
-      label: "查出处",
-      className: "sbc-link-domestic",
-      url: buildExactBingUrl(queryText),
-    },
-    {
-      label: "Wikipedia",
-      className: "sbc-link-limited",
-      url: `https://en.wikipedia.org/w/index.php?search=${encodedText}`,
-    },
-  );
 
   return dedupeLinks(links).slice(0, 8);
 }
@@ -1641,13 +1671,21 @@ function renderSessionDetail(item, allItems) {
     "sbc-answer",
   );
 
+  renderLearningAnalysis(result, item);
   renderFollowupChat(result, item);
 
-  renderStudyLinksSection(result, item.selected_text || "", {
-    includeExactSearch: true,
-    titleText: "",
-    emptyText: "\u8fd9\u6761\u8bb0\u5f55\u7684\u539f\u6587\u8fc7\u957f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u518d\u641c\u7d22\u3002",
-  });
+  if (Array.isArray(item.search_queries) && item.search_queries.length > 0) {
+    renderStudyQueryLinksSection(result, item.search_queries, {
+      fallbackText: item.selected_text || "",
+      titleText: "继续查资料",
+    });
+  } else {
+    renderStudyLinksSection(result, item.selected_text || "", {
+      includeExactSearch: true,
+      titleText: "",
+      emptyText: "\u8fd9\u6761\u8bb0\u5f55\u7684\u539f\u6587\u8fc7\u957f\u3002\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u518d\u641c\u7d22\u3002",
+    });
+  }
 }
 
 function showManualTextInput() {
@@ -1691,7 +1729,7 @@ function showManualTextInput() {
 
     clearOverlayStack();
     updateManualInputToggle(false);
-    currentView = "study-links";
+    currentView = "keyword-scan";
     acceptSelectedText(manualText, "\u5df2\u7c98\u8d34", {
       fromSelection: false,
     });
@@ -1720,15 +1758,16 @@ function toggleStudyLinks() {
 
   if (!studyLinksEnabled) {
     currentView = "idle";
-    setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5173\u95ed\u3002\u518d\u6b21\u70b9\u51fb\u6309\u94ae\u53ef\u91cd\u65b0\u5f00\u542f\u9009\u4e2d\u539f\u6587\u641c\u7d22\u3002");
+    setText("result", "\u539f\u6587\u641c\u7d22\u5165\u53e3\u5df2\u5173\u95ed\u3002\u9009\u4e2d\u5185\u5bb9\u540e\u4ecd\u4f1a\u8bc6\u522b\u5173\u952e\u8bcd\uff0c\u4f46\u4e0d\u663e\u793a\u76f4\u63a5\u641c\u539f\u6587\u7684\u5165\u53e3\u3002");
     return;
   }
 
   if (lastSelectedText.trim()) {
-    renderStudyLinksForText(lastSelectedText);
+    renderKeywordScanShell(lastSelectedText);
+    requestSelectedTextAiTerms(lastSelectedText);
   } else {
-    currentView = "study-links";
-    setText("result", "\u5b66\u4e60\u94fe\u63a5\u5df2\u5f00\u542f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u76f4\u63a5\u9009\u4e2d\u5355\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\u3002");
+    currentView = "keyword-scan";
+    setText("result", "\u539f\u6587\u641c\u7d22\u5165\u53e3\u5df2\u5f00\u542f\u3002\u9009\u4e2d\u4e00\u6bb5\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u5148\u8bc6\u522b\u5173\u952e\u8bcd\u3002");
   }
 }
 
@@ -1819,7 +1858,7 @@ function renderStudyLinksForText(selectedText) {
     emptyText: "\u9009\u4e2d\u5185\u5bb9\u8fc7\u957f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\u3002",
     exactFallbackText: "\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002",
   });
-  currentView = "study-links";
+  currentView = "keyword-scan";
 }
 
 function renderStudyLinksSection(result, selectedText, options = {}) {
@@ -1874,6 +1913,45 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
     exactLinks.appendChild(links);
     result.appendChild(exactLinks);
   }
+}
+
+function renderStudyQueryLinksSection(result, searchQueries, options = {}) {
+  const queries = Array.isArray(searchQueries)
+    ? searchQueries
+        .map((query) => toReadableSearchText(String(query || "")))
+        .filter(Boolean)
+    : [];
+  const fallbackQuery = toReadableSearchText(options.fallbackText || "");
+  const finalQueries = queries.length > 0
+    ? queries
+    : [fallbackQuery].filter(Boolean);
+
+  if (finalQueries.length === 0) {
+    return;
+  }
+
+  const exactLinks = document.createElement("div");
+  exactLinks.className = "sbc-exact-search";
+
+  const exactTitle = document.createElement("span");
+  exactTitle.className = "sbc-exact-title";
+  exactTitle.textContent = options.titleText || "继续查资料";
+  exactLinks.appendChild(exactTitle);
+
+  const legend = document.createElement("p");
+  legend.className = "sbc-link-legend";
+  legend.textContent = "搜索词由 AI 根据当前内容生成；蓝色为国内较常用入口，橙色表示国内访问可能不稳定。";
+  exactLinks.appendChild(legend);
+
+  const links = document.createElement("div");
+  links.className = "sbc-study-links";
+
+  for (const link of buildAiStudyLinks(finalQueries)) {
+    links.appendChild(createStudyAnchor(link));
+  }
+
+  exactLinks.appendChild(links);
+  result.appendChild(exactLinks);
 }
 
 function buildExactSearchText(text) {
@@ -2191,63 +2269,20 @@ function buildExactStudyLinks(text) {
       url: buildExactBingUrl(text),
     },
     {
-      label: "\u77e5\u4e4e",
-      className: "sbc-link-domestic",
-      url: `https://www.zhihu.com/search?type=content&q=${encodedText}`,
-    },
-    {
       label: "Google",
       className: "sbc-link-limited",
       url: `https://www.google.com/search?q=${encodedText}`,
-    },
-    {
-      label: "\u5b98\u65b9\u6587\u6863",
-      className: "sbc-link-limited",
-      url: `https://www.google.com/search?q=${encodedText}%20official%20docs`,
     },
     {
       label: "\u7ef4\u57fa\u767e\u79d1",
       className: "sbc-link-limited",
       url: `https://en.wikipedia.org/w/index.php?search=${encodedText}`,
     },
-    {
-      label: "GitHub",
-      className: "sbc-link-limited",
-      url: `https://github.com/search?q=${encodedText}&type=repositories`,
-    },
-    {
-      label: "Stack Overflow",
-      className: "sbc-link-limited",
-      url: `https://stackoverflow.com/search?q=${encodedText}`,
-    },
-    {
-      label: "\u53ef\u6c57\u5b66\u9662",
-      className: "sbc-link-limited",
-      url: `https://www.khanacademy.org/search?page_search_query=${encodedText}`,
-    },
-    {
-      label: "MIT OCW",
-      className: "sbc-link-limited",
-      url: `https://ocw.mit.edu/search/?q=${encodedText}`,
-    },
   ];
 }
 
 function buildExactBingUrl(term) {
   return `https://www.bing.com/search?q=${encodeURIComponent(`"${term}"`)}`;
-}
-
-function isEnglishWordTerm(text) {
-  const normalized = normalizeSearchText(text);
-  return /^[A-Za-z][A-Za-z-]{1,30}$/.test(normalized);
-}
-
-function isComputingTerm(text) {
-  return /python|java|javascript|typescript|c\+\+|verilog|linux|git|github|api|dom|html|css|react|vue|node|npm|pip|torch|pytorch|tensorflow|sql|shell|指令|命令|函数|类|接口|编译|寄存器|栈|堆|算法|代码/i.test(text);
-}
-
-function isMathTerm(text) {
-  return /定理|证明|公式|函数|矩阵|向量|积分|微分|导数|概率|分布|极限|级数|方程|根号|张量|线性|离散|图论|群|环|域|拓扑|统计|math|theorem|proof|matrix|vector|integral|derivative|probability/i.test(text);
 }
 
 function dedupeLinks(links) {
