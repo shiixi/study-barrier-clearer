@@ -4,13 +4,18 @@
   "version": "0.1.0",
   "description": "网页选中文本后的本地辅学浮窗。",
   "permissions": [
-    "storage"
+    "storage",
+    "declarativeNetRequest"
   ],
   "host_permissions": [
-    "http://127.0.0.1:8765/*"
+    "http://127.0.0.1:8765/*",
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
   "content_scripts": [
     {
@@ -18,12 +23,24 @@
         "<all_urls>"
       ],
       "js": [
+        "study-links.js",
         "content.js"
       ],
       "css": [
         "floating.css"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "pdf/viewer.html",
+        "vendor/pdfjs/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

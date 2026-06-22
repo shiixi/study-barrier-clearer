@@ -3,26 +3,24 @@ const PANEL_LAYOUT_STORAGE_KEY = "sbcPanelLayout";
 const PANEL_EDGE_MARGIN = 8;
 const PANEL_MIN_WIDTH = 280;
 const PANEL_MIN_HEIGHT = 260;
-const RESULT_EMPTY_TEXT = "\u9009\u4e2d\u7f51\u9875\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u9884\u89c8\u3002";
 const DEFAULT_STUDY_LINKS_ENABLED = true;
 const AI_SELECTED_CONTEXT_LIMIT = 1800;
-const AI_ONE_CLICK_CONTEXT_LIMIT = 4200;
-const VISIBLE_TEXT_NODE_SCAN_LIMIT = 220;
-const AI_SELECTED_SCAN_MIN_LENGTH = 2;
+const AI_ONE_CLICK_CONTEXT_LIMIT = 2800;
+const VIEWPORT_EXPAND_RATIO = 0.35;
 const LOCKED_SELECTION_VIEWS = new Set([
   "ai-settings",
   "manual-input",
   "session",
   "session-detail",
+  "source-text",
 ]);
-let selectedScanRequestId = 0;
+let scanRequestId = 0;
 let explanationRequestId = 0;
-let studyScanRequestId = 0;
 let followupRequestId = 0;
 let aiSettingsRequestId = 0;
 let sessionRequestId = 0;
 
-let lastSelectedText = "";
+let contextText = "";
 let lastSelectionSignature = "";
 let currentView = "keyword-scan";
 let studyLinksEnabled = DEFAULT_STUDY_LINKS_ENABLED;
@@ -31,6 +29,22 @@ let ignoreSelectionUntil = 0;
 let viewStack = [];
 const sessionObjectsById = new Map();
 const followupContainersBySessionId = new Map();
+
+function buildAiStudyLinks(searchQueries) {
+  return globalThis.SBCStudyLinks?.buildStudyLinksForQueries(searchQueries) ?? [];
+}
+
+function buildExactStudyLinks(text) {
+  return globalThis.SBCStudyLinks?.buildExactStudyLinks(text) ?? [];
+}
+
+function formatStudyLinkLabel(site, query) {
+  return globalThis.SBCStudyLinks?.formatStudyLinkLabel(site, query) ?? site;
+}
+
+function shouldShowStudyLinks() {
+  return studyLinksEnabled;
+}
 
 initPanel();
 document.addEventListener("selectionchange", scheduleRememberSelection);
@@ -53,7 +67,7 @@ function initPanel() {
       \u8865\u57fa\u7840
     </button>
     <button class="sbc-secondary sbc-one-click" type="button" data-role="one-click-scan-button">
-      \u66f4\u65b0\u5173\u952e\u8bcd
+      \u4e00\u952e\u8bc6\u522b
     </button>
     <button class="sbc-secondary" type="button" data-role="paste-button">
       \u7c98\u8d34\u6587\u672c
@@ -67,8 +81,12 @@ function initPanel() {
     <button class="sbc-secondary sbc-toggle-on" type="button" data-role="study-links-button">
       \u5b66\u4e60\u94fe\u63a5\uff1a\u5f00
     </button>
-    <div class="sbc-selection" data-role="selection-preview">${RESULT_EMPTY_TEXT}</div>
-    <div class="sbc-result" data-role="result">\u9009\u4e2d\u4e00\u6bb5\u5b66\u4e60\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u5148\u66f4\u65b0\u5173\u952e\u8bcd\u548c\u5b66\u4e60\u94fe\u63a5\u3002\u9700\u8981\u8be6\u7ec6\u8bb2\u89e3\u65f6\uff0c\u518d\u70b9\u201c\u8865\u57fa\u7840\u201d\u3002</div>
+    <div class="sbc-result-toolbar">
+      <button class="sbc-source-text-chip" type="button" data-role="source-text-button" disabled>
+        \u9009\u4e2d\u7684\u539f\u6587
+      </button>
+    </div>
+    <div class="sbc-result" data-role="result">\u9009\u4e2d\u4e00\u6bb5\u5b66\u4e60\u5185\u5bb9\u540e\uff0c\u53ef\u70b9\u4e0a\u65b9\u201c\u9009\u4e2d\u7684\u539f\u6587\u201d\u67e5\u770b\u5168\u6587\u3002\u9700\u8981\u8be6\u7ec6\u8bb2\u89e3\u65f6\uff0c\u518d\u70b9\u201c\u8865\u57fa\u7840\u201d\u3002</div>
   `;
 
   document.documentElement.appendChild(panel);
@@ -84,7 +102,10 @@ function initPanel() {
     .addEventListener("click", explainSelection);
   panel
     .querySelector('[data-role="one-click-scan-button"]')
-    .addEventListener("click", () => scanStudyTerms("one_click"));
+    .addEventListener("click", () => scanStudyTerms());
+  panel
+    .querySelector('[data-role="source-text-button"]')
+    .addEventListener("click", showSourceText);
   panel
     .querySelector('[data-role="paste-button"]')
     .addEventListener("click", showManualTextInput);
@@ -333,6 +354,23 @@ function dedupeTexts(texts) {
   return result;
 }
 
+function setContextText(text, statusText) {
+  const normalized = toReadableSearchText(text);
+
+  if (!normalized) {
+    return "";
+  }
+
+  contextText = normalized;
+  updateSourceTextButtonState();
+
+  if (statusText) {
+    setStatus(statusText);
+  }
+
+  return normalized;
+}
+
 function acceptSelectedText(text, statusText, options = {}) {
   const selectedText = toReadableSearchText(text);
 
@@ -340,12 +378,14 @@ function acceptSelectedText(text, statusText, options = {}) {
     return;
   }
 
+  if (toReadableSearchText(selectedText) !== toReadableSearchText(contextText)) {
+    scanRequestId += 1;
+  }
+
   const nextSignature = options.signature || selectedText;
   const isRepeatedSelection = options.fromSelection && nextSignature === lastSelectionSignature;
 
-  lastSelectedText = selectedText;
-  setText("selection-preview", compactText(selectedText));
-  setStatus(statusText);
+  setContextText(selectedText, statusText);
 
   if (options.fromSelection) {
     if (isRepeatedSelection) {
@@ -362,9 +402,7 @@ function acceptSelectedText(text, statusText, options = {}) {
   }
 
   viewStack = [];
-
   renderKeywordScanShell(selectedText);
-  requestSelectedTextAiTerms(selectedText);
 }
 
 function doesSelectionTouchPanel(selection) {
@@ -408,10 +446,9 @@ function getSelectionSignature(selection, text) {
 }
 
 function explainSelection() {
-  clearPageSelection();
-  invalidatePendingAiRequests();
-  clearOverlayStack();
-  const selectedText = lastSelectedText.trim();
+  const selectedText = toReadableSearchText(
+    getCurrentSelectionScanText() || contextText,
+  );
 
   if (!selectedText) {
     setStatus("\u672a\u9009\u4e2d");
@@ -419,6 +456,10 @@ function explainSelection() {
     setText("result", "\u8bf7\u5148\u9009\u4e2d\u4e00\u53e5\u8bdd\u6216\u4e00\u6bb5\u5185\u5bb9\u3002");
     return;
   }
+
+  setContextText(selectedText);
+  clearPageSelection();
+  clearOverlayStack();
 
   setStatus("\u8bf7\u6c42\u4e2d");
   currentView = "explanation";
@@ -467,7 +508,7 @@ function explainSelection() {
 
 function renderExplanation(data) {
   const result = getRoleElement("result");
-  data.selected_text = data.selected_text || lastSelectedText;
+  data.selected_text = data.selected_text || contextText;
   registerSessionObject(data);
   const answerText = buildExplanationReaderText(data);
 
@@ -482,10 +523,12 @@ function renderExplanation(data) {
   renderLearningAnalysis(result, data);
   renderFollowupChat(result, data);
 
-  renderStudyQueryLinksSection(result, data.search_queries, {
-    fallbackText: lastSelectedText,
-    titleText: "继续查资料",
-  });
+  if (shouldShowStudyLinks()) {
+    renderStudyQueryLinksSection(result, data.search_queries, {
+      fallbackText: contextText,
+      titleText: "继续查资料",
+    });
+  }
 }
 
 function renderPendingExplanation(selectedText) {
@@ -494,13 +537,35 @@ function renderPendingExplanation(selectedText) {
 
   const summary = document.createElement("p");
   summary.className = "sbc-study-summary";
-  summary.textContent = "正在生成简短解释。你可以先用下面入口查资料。";
+  summary.textContent = "正在生成简短解释。";
   result.appendChild(summary);
 
-  renderStudyLinksSection(result, selectedText, {
-    includeExactSearch: true,
-    titleText: "先搜索选中内容",
-  });
+  renderPendingSourceLink(result, selectedText);
+}
+
+function renderPendingSourceLink(result, selectedText) {
+  if (!shouldShowStudyLinks()) {
+    return;
+  }
+
+  const normalizedText = toReadableSearchText(selectedText);
+
+  if (!normalizedText) {
+    return;
+  }
+
+  const links = document.createElement("div");
+  links.className = "sbc-study-links";
+  links.appendChild(
+    createStudyAnchor({
+      site: "查出处",
+      query: "",
+      label: "查出处",
+      className: "sbc-link-domestic",
+      url: `https://www.bing.com/search?q=${encodeURIComponent(`"${normalizedText}"`)}`,
+    }),
+  );
+  result.appendChild(links);
 }
 
 function buildExplanationReaderText(data) {
@@ -652,7 +717,7 @@ function sendFollowupQuestion(question, explanationData, messages, input, sendBu
   const originalText =
     toReadableSearchText(explanationData?.selected_text || "") ||
     toReadableSearchText(explanationData?.source || "") ||
-    lastSelectedText.trim();
+    contextText.trim();
   const priorAnswer = buildExplanationReaderText(explanationData);
   const payloadText = [
     "原文：",
@@ -856,12 +921,12 @@ function showAiSettings() {
   }
 
   clearPageSelection();
-  invalidatePendingAiRequests();
   const requestId = aiSettingsRequestId + 1;
   aiSettingsRequestId = requestId;
   pushOverlayView("ai-settings");
   updateSessionToggle(false);
   updateManualInputToggle(false);
+  updateSourceTextToggle(false);
   setStatus("读取设置");
   currentView = "ai-settings";
   setText("result", "正在读取 AI 设置...");
@@ -907,52 +972,74 @@ function closeAiSettings() {
   });
 }
 
-function requestSelectedTextAiTerms(selectedText) {
-  if (
-    currentView === "ai-settings" ||
-    selectedText.length < AI_SELECTED_SCAN_MIN_LENGTH
-  ) {
+function scanStudyTerms() {
+  clearOverlayStack();
+
+  const context = collectOneClickScanContext();
+  clearPageSelection();
+
+  if (!context.text) {
+    setStatus("无可读文本");
+    currentView = "keyword-scan";
+    setText(
+      "result",
+      "当前没有可读文本。请先选中一段内容，或滚动到有正文的区域后再试。",
+    );
     return;
   }
 
-  const requestId = selectedScanRequestId + 1;
-  selectedScanRequestId = requestId;
+  const textSnapshot = setContextText(
+    context.text,
+    context.sourceType === "selection" ? "已选中" : "屏幕识别",
+  );
 
-  const payload = {
-    page_title: document.title || null,
-    page_url: location.href,
-    text: limitText(selectedText, AI_SELECTED_CONTEXT_LIMIT),
-    user_level: "college student",
-    mode: "selected",
-    max_terms: 5,
-  };
+  setStatus("识别中");
+  currentView = "keyword-scan";
+  renderPendingStudyScan(context);
+
+  const requestId = scanRequestId + 1;
+  scanRequestId = requestId;
 
   chrome.runtime.sendMessage(
     {
       type: "SBC_SCAN_STUDY_TERMS",
-      payload,
+      payload: {
+        page_title: document.title || null,
+        page_url: location.href,
+        text: context.text,
+        user_level: "college student",
+        mode: "one_click",
+        max_terms: 6,
+      },
     },
     (response) => {
-      if (
-        requestId !== selectedScanRequestId ||
-        currentView !== "keyword-scan" ||
-        lastSelectedText.trim() !== selectedText
-      ) {
+      if (requestId !== scanRequestId) {
         return;
       }
 
-      if (chrome.runtime.lastError || !response?.ok) {
+      if (toReadableSearchText(textSnapshot) !== toReadableSearchText(contextText)) {
         return;
       }
 
-      if (!Array.isArray(response.data?.terms) || response.data.terms.length === 0) {
+      if (chrome.runtime.lastError) {
+        setStatus("错误");
+        currentView = "error";
+        setText("result", `扩展通信失败：${chrome.runtime.lastError.message}`);
         return;
       }
 
+      if (!response?.ok) {
+        setStatus("错误");
+        currentView = "error";
+        setText("result", response?.error || "AI 扫盲词识别请求失败。");
+        return;
+      }
+
+      setStatus("AI 完成");
+      currentView = "keyword-scan";
       renderStudyScan(response.data, {
-        label: "选中内容",
-        text: selectedText,
-        sourceType: "selection",
+        ...context,
+        text: textSnapshot,
       });
     },
   );
@@ -1105,69 +1192,12 @@ function saveAiSettingsFromForm(values) {
   );
 }
 
-function scanStudyTerms(mode) {
-  clearPageSelection();
-  invalidatePendingAiRequests();
-  clearOverlayStack();
-  const context = collectOneClickScanContext();
-
-  if (!context.text) {
-    setStatus("无可读文本");
-    currentView = "keyword-scan";
-    setText("result", "当前页面没有采集到足够的可读文本。可以先选中一段内容，或使用“粘贴文本”。");
-    return;
-  }
-
-  setStatus("识别中");
-  currentView = "keyword-scan";
-  renderPendingStudyScan(context, mode);
-  const requestId = studyScanRequestId + 1;
-  studyScanRequestId = requestId;
-
-  const payload = {
-    page_title: document.title || null,
-    page_url: location.href,
-    text: context.text,
-    user_level: "college student",
-    mode: "one_click",
-    max_terms: 8,
-  };
-
-  chrome.runtime.sendMessage(
-    {
-      type: "SBC_SCAN_STUDY_TERMS",
-      payload,
-    },
-    (response) => {
-      if (requestId !== studyScanRequestId || currentView !== "keyword-scan") {
-        return;
-      }
-
-      if (chrome.runtime.lastError) {
-        setStatus("错误");
-        currentView = "error";
-        setText("result", `扩展通信失败：${chrome.runtime.lastError.message}`);
-        return;
-      }
-
-      if (!response?.ok) {
-        setStatus("错误");
-        currentView = "error";
-        setText("result", response?.error || "AI 扫盲词识别请求失败。");
-        return;
-      }
-
-      setStatus("AI 完成");
-      currentView = "keyword-scan";
-      renderStudyScan(response.data, context);
-    },
-  );
-}
-
 function collectOneClickScanContext() {
-  if (lastSelectedText.trim()) {
+  const liveSelectedText = getCurrentSelectionScanText();
+
+  if (liveSelectedText) {
     return {
-      text: limitText(lastSelectedText, AI_SELECTED_CONTEXT_LIMIT),
+      text: limitText(liveSelectedText, AI_SELECTED_CONTEXT_LIMIT),
       label: "选中内容",
       sourceType: "selection",
     };
@@ -1180,111 +1210,125 @@ function collectOneClickScanContext() {
   };
 }
 
-function getSelectionNearbyText(selection, limit, expandToBlock = false) {
-  const range = selection.getRangeAt(0);
-  const root = expandToBlock ? getFocusedTextBlock(range) : getRangeScanRoot(range);
-  const text = extractReadableTextFromNode(root);
+function getCurrentSelectionScanText() {
+  const selection = window.getSelection();
 
-  return limitText(toReadableSearchText(text), limit);
+  if (
+    !selection ||
+    selection.rangeCount === 0 ||
+    selection.isCollapsed ||
+    doesSelectionTouchPanel(selection)
+  ) {
+    return "";
+  }
+
+  return getReadableSelectionText(selection).trim();
 }
 
 function collectFocusedViewportText(limit) {
-  const centerBlock = getViewportCenterTextBlock();
-
-  if (centerBlock) {
-    const blockText = limitText(toReadableSearchText(extractReadableTextFromNode(centerBlock)), limit);
-
-    if (blockText.length >= 40) {
-      return blockText;
-    }
+  if (document.getElementById("sbc-pdf-container")) {
+    return collectPdfViewportText(limit);
   }
 
-  return collectVisiblePageText(limit);
-}
+  const viewportRect = getExpandedViewportRect();
+  const parts = [];
+  const seen = new Set();
 
-function getFocusedTextBlock(range) {
-  const element = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-    ? range.commonAncestorContainer
-    : range.commonAncestorContainer.parentElement;
-
-  return getReadableBlockElement(element) || getRangeScanRoot(range);
-}
-
-function getViewportCenterTextBlock() {
-  const points = [
-    [window.innerWidth * 0.5, window.innerHeight * 0.42],
-    [window.innerWidth * 0.5, window.innerHeight * 0.55],
-    [window.innerWidth * 0.38, window.innerHeight * 0.5],
-    [window.innerWidth * 0.62, window.innerHeight * 0.5],
-  ];
-
-  for (const [x, y] of points) {
-    const element = document.elementFromPoint(x, y);
-    const block = getReadableBlockElement(element);
-
-    if (!block || shouldSkipTextElement(block)) {
+  for (const element of document.body.querySelectorAll(
+    "p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, pre, dd, dt, figcaption",
+  )) {
+    if (shouldSkipTextElement(element)) {
       continue;
     }
 
-    const text = normalizeSearchText(block.innerText || block.textContent || "");
+    const rect = element.getBoundingClientRect();
 
-    if (text.length >= 40) {
-      return block;
+    if (
+      rect.width <= 0 ||
+      rect.height <= 0 ||
+      !rectIntersectsExpandedViewport(rect, viewportRect)
+    ) {
+      continue;
     }
-  }
 
-  return null;
-}
+    const text = toReadableSearchText(element.innerText || element.textContent || "");
+    const key = text.slice(0, 100);
 
-function getReadableBlockElement(element) {
-  if (!element) {
-    return null;
-  }
+    if (!text || text.length < 4 || seen.has(key)) {
+      continue;
+    }
 
-  return element.closest(
-    "article, main, section, .content, .post, .article, .markdown-body, .prose, p, li, blockquote, pre, td, th",
-  ) || element;
-}
+    seen.add(key);
+    parts.push(text);
 
-function collectVisiblePageText(limit) {
-  const texts = [];
-  let scanned = 0;
-  const walker = document.createTreeWalker(
-    document.body,
-    NodeFilter.SHOW_TEXT,
-    {
-      acceptNode(node) {
-        if (scanned >= VISIBLE_TEXT_NODE_SCAN_LIMIT) {
-          return NodeFilter.FILTER_REJECT;
-        }
-
-        const text = normalizeSearchText(node.nodeValue || "");
-
-        if (!text || text.length < 3) {
-          return NodeFilter.FILTER_REJECT;
-        }
-
-        const parent = node.parentElement;
-
-        if (!parent || shouldSkipTextElement(parent) || !isElementVisible(parent)) {
-          return NodeFilter.FILTER_REJECT;
-        }
-
-        scanned += 1;
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    },
-  );
-
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    texts.push(node.nodeValue || "");
-
-    if (texts.join(" ").length >= limit) {
+    if (parts.join("\n").length >= limit) {
       break;
     }
   }
 
-  return limitText(toReadableSearchText(texts.join(" ")), limit);
+  if (parts.length > 0) {
+    return limitText(parts.join("\n"), limit);
+  }
+
+  const root =
+    document.querySelector("main, article, [role='main'], .markdown-body, .prose") ||
+    document.body;
+
+  return limitText(toReadableSearchText(root.innerText || root.textContent || ""), limit);
+}
+
+function getExpandedViewportRect() {
+  const expandY = window.innerHeight * VIEWPORT_EXPAND_RATIO;
+
+  return {
+    top: -expandY,
+    left: 0,
+    bottom: window.innerHeight + expandY,
+    right: window.innerWidth,
+  };
+}
+
+function rectIntersectsExpandedViewport(rect, viewportRect = getExpandedViewportRect()) {
+  return (
+    rect.bottom > viewportRect.top &&
+    rect.top < viewportRect.bottom &&
+    rect.right > viewportRect.left &&
+    rect.left < viewportRect.right
+  );
+}
+
+function collectPdfViewportText(limit) {
+  const viewportRect = getExpandedViewportRect();
+  const pages = [...document.querySelectorAll("#sbc-pdf-container .sbc-pdf-page")];
+  const texts = [];
+
+  for (const page of pages) {
+    const pageRect = page.getBoundingClientRect();
+
+    if (!rectIntersectsExpandedViewport(pageRect, viewportRect)) {
+      continue;
+    }
+
+    const textLayer = page.querySelector(".textLayer");
+
+    if (textLayer) {
+      const text = toReadableSearchText(textLayer.innerText || textLayer.textContent || "");
+
+      if (text) {
+        texts.push(text);
+      }
+
+      continue;
+    }
+
+    const fallbackText = toReadableSearchText(page.textContent || "");
+
+    if (fallbackText) {
+      texts.push(fallbackText);
+    }
+  }
+
+  return limitText(texts.join("\n\n"), limit);
 }
 
 function shouldSkipTextElement(element) {
@@ -1292,33 +1336,14 @@ function shouldSkipTextElement(element) {
     return true;
   }
 
+  if (element.closest("#sbc-pdf-toolbar")) {
+    return true;
+  }
+
   return Boolean(
     element.closest(
       "script, style, noscript, svg, canvas, iframe, input, textarea, select, button, nav, header, footer, aside, menu, [role='navigation'], [role='banner'], [role='contentinfo'], [aria-hidden='true']",
     ),
-  );
-}
-
-function isElementVisible(element) {
-  const style = window.getComputedStyle(element);
-
-  if (
-    style.display === "none" ||
-    style.visibility === "hidden" ||
-    Number(style.opacity) === 0
-  ) {
-    return false;
-  }
-
-  const rect = element.getBoundingClientRect();
-
-  return (
-    rect.width > 0 &&
-    rect.height > 0 &&
-    rect.bottom >= 0 &&
-    rect.right >= 0 &&
-    rect.top <= window.innerHeight &&
-    rect.left <= window.innerWidth
   );
 }
 
@@ -1336,6 +1361,10 @@ function limitText(text, limit) {
 }
 
 function renderStudyScan(data, context) {
+  if (context?.text) {
+    setContextText(context.text);
+  }
+
   const result = getRoleElement("result");
   const terms = Array.isArray(data.terms) ? data.terms : [];
 
@@ -1343,7 +1372,7 @@ function renderStudyScan(data, context) {
 
   const summary = document.createElement("p");
   summary.className = "sbc-study-summary";
-  summary.textContent = toReaderText(data.summary || "AI 已完成扫盲词识别。");
+  summary.textContent = normalizeScanSummary(data.summary);
   result.appendChild(summary);
 
   if (context.sourceType !== "selection") {
@@ -1351,13 +1380,6 @@ function renderStudyScan(data, context) {
     meta.className = "sbc-ai-meta";
     meta.textContent = `来源：${context.label}；模式：一键识别；服务：${formatProvider(data.provider)}`;
     result.appendChild(meta);
-  }
-
-  if (data.source) {
-    const source = document.createElement("p");
-    source.className = "sbc-ai-source";
-    source.textContent = `采集片段：${toReaderText(data.source)}`;
-    result.appendChild(source);
   }
 
   if (terms.length === 0) {
@@ -1379,23 +1401,16 @@ function renderStudyScan(data, context) {
 }
 
 function renderKeywordScanShell(selectedText) {
+  setContextText(selectedText);
+
   const result = getRoleElement("result");
   result.textContent = "";
   currentView = "keyword-scan";
 
   const summary = document.createElement("p");
   summary.className = "sbc-study-summary";
-  summary.textContent = "正在根据当前选中文本识别关键词。需要详细讲解时，再点“补基础”。";
+  summary.textContent = "已记录当前文本。点「一键识别」开始扫盲，或点「补基础」获取讲解。";
   result.appendChild(summary);
-
-  renderStudyLinksSection(result, selectedText, {
-    includeExactSearch: studyLinksEnabled,
-    titleText: "先搜索选中的原文",
-    emptyText: studyLinksEnabled
-      ? "选中内容过长。关键词识别完成后会显示更适合学习的入口。"
-      : "原文搜索入口已关闭。关键词识别完成后会显示更适合学习的入口。",
-    exactFallbackText: "可以先直接搜选中原文。",
-  });
 }
 
 function createStudyTermItem(term) {
@@ -1423,8 +1438,10 @@ function createStudyTermItem(term) {
   const links = document.createElement("div");
   links.className = "sbc-study-links";
 
-  for (const link of buildStudyLinksForTerm(term)) {
-    links.appendChild(createStudyAnchor(link));
+  if (shouldShowStudyLinks()) {
+    for (const link of buildStudyLinksForTerm(term)) {
+      links.appendChild(createStudyAnchor(link));
+    }
   }
 
   item.appendChild(links);
@@ -1445,65 +1462,17 @@ function buildStudyLinksForTerm(term) {
   return buildAiStudyLinks(searchQueries);
 }
 
-function buildAiStudyLinks(searchQueries) {
-  const links = [];
-
-  searchQueries.slice(0, 3).forEach((query, index) => {
-    const encodedText = encodeURIComponent(query);
-    const suffix = index === 0 ? "" : String(index + 1);
-
-    links.push(
-      {
-        label: `Bing${suffix}`,
-        className: "sbc-link-domestic",
-        url: `https://www.bing.com/search?q=${encodedText}`,
-      },
-      {
-        label: `百度${suffix}`,
-        className: "sbc-link-domestic",
-        url: `https://www.baidu.com/s?wd=${encodedText}`,
-      },
-    );
-  });
-
-  const primaryQuery = searchQueries[0];
-  if (primaryQuery) {
-    const encodedText = encodeURIComponent(primaryQuery);
-    links.push(
-      {
-        label: "查出处",
-        className: "sbc-link-domestic",
-        url: buildExactBingUrl(primaryQuery),
-      },
-      {
-        label: "Wikipedia",
-        className: "sbc-link-limited",
-        url: `https://en.wikipedia.org/w/index.php?search=${encodedText}`,
-      },
-    );
-  }
-
-  return dedupeLinks(links).slice(0, 8);
-}
-
-function renderPendingStudyScan(context, mode) {
+function renderPendingStudyScan(context) {
   const result = getRoleElement("result");
   result.textContent = "";
 
   const summary = document.createElement("p");
   summary.className = "sbc-study-summary";
-  summary.textContent = "正在识别当前屏幕正文的扫盲词。已先展示采集片段。";
+  summary.textContent =
+    context.sourceType === "selection"
+      ? "正在识别选中内容的扫盲词。"
+      : "正在识别当前屏幕可见区域的扫盲词。";
   result.appendChild(summary);
-
-  const source = document.createElement("p");
-  source.className = "sbc-ai-source";
-  source.textContent = `采集片段：${compactText(context.text)}`;
-  result.appendChild(source);
-
-  renderStudyLinksSection(result, context.text, {
-    includeExactSearch: true,
-    titleText: "先搜索采集内容",
-  });
 }
 
 function formatProvider(provider) {
@@ -1529,9 +1498,9 @@ function loadSession() {
   }
 
   clearPageSelection();
-  invalidatePendingAiRequests();
   updateAiSettingsToggle(false);
   updateManualInputToggle(false);
+  updateSourceTextToggle(false);
   const requestId = sessionRequestId + 1;
   sessionRequestId = requestId;
   pushOverlayView("session");
@@ -1695,9 +1664,9 @@ function showManualTextInput() {
   }
 
   clearPageSelection();
-  invalidatePendingAiRequests();
   updateAiSettingsToggle(false);
   updateSessionToggle(false);
+  updateSourceTextToggle(false);
   updateManualInputToggle(true);
   pushOverlayView("manual-input");
   const result = getRoleElement("result");
@@ -1745,13 +1714,51 @@ function closeManualTextInput() {
   restorePreviousView({
     view: "idle",
     status: "待选中",
-    text: "粘贴文本已关闭。选中网页内容后，这里会显示学习链接。",
+    text: "粘贴文本已关闭。选中网页内容后，可点“选中的原文”查看全文。",
+  });
+}
+
+function showSourceText() {
+  if (currentView === "source-text") {
+    closeSourceText();
+    return;
+  }
+
+  if (!contextText.trim()) {
+    setStatus("无原文");
+    return;
+  }
+
+  updateAiSettingsToggle(false);
+  updateSessionToggle(false);
+  updateManualInputToggle(false);
+  pushOverlayView("source-text");
+  updateSourceTextToggle(true);
+  currentView = "source-text";
+  setStatus("选中的原文");
+
+  const result = getRoleElement("result");
+  result.textContent = "";
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "sbc-source-text-view";
+  textarea.readOnly = true;
+  textarea.value = contextText;
+  textarea.rows = Math.min(14, Math.max(5, Math.ceil(contextText.length / 42)));
+  result.appendChild(textarea);
+}
+
+function closeSourceText() {
+  updateSourceTextToggle(false);
+  restorePreviousView({
+    view: "keyword-scan",
+    status: "待选中",
+    text: "已关闭原文查看。",
   });
 }
 
 function toggleStudyLinks() {
   clearPageSelection();
-  invalidatePendingAiRequests();
   clearOverlayStack();
   studyLinksEnabled = !studyLinksEnabled;
   updateStudyLinksToggle();
@@ -1762,12 +1769,11 @@ function toggleStudyLinks() {
     return;
   }
 
-  if (lastSelectedText.trim()) {
-    renderKeywordScanShell(lastSelectedText);
-    requestSelectedTextAiTerms(lastSelectedText);
+  if (contextText.trim()) {
+    renderKeywordScanShell(contextText);
   } else {
     currentView = "keyword-scan";
-    setText("result", "\u539f\u6587\u641c\u7d22\u5165\u53e3\u5df2\u5f00\u542f\u3002\u9009\u4e2d\u4e00\u6bb5\u5185\u5bb9\u540e\uff0c\u8fd9\u91cc\u4f1a\u5148\u8bc6\u522b\u5173\u952e\u8bcd\u3002");
+    setText("result", "\u539f\u6587\u641c\u7d22\u5165\u53e3\u5df2\u5f00\u542f\u3002\u9009\u4e2d\u4e00\u6bb5\u5185\u5bb9\u540e\uff0c\u70b9\u201c\u4e00\u952e\u8bc6\u522b\u201d\u8fdb\u884c\u8bc6\u522b\u3002");
   }
 }
 
@@ -1793,6 +1799,42 @@ function updateManualInputToggle(isOpen) {
   const button = getRoleElement("paste-button");
   button.textContent = isOpen ? "关闭粘贴" : "粘贴文本";
   button.classList.toggle("sbc-toggle-on", isOpen);
+}
+
+function updateSourceTextToggle(isOpen) {
+  const button = getRoleElement("source-text-button");
+  button.textContent = isOpen ? "关闭原文" : "选中的原文";
+  button.classList.toggle("sbc-toggle-on", isOpen);
+}
+
+function updateSourceTextButtonState() {
+  const button = getRoleElement("source-text-button");
+
+  if (!button) {
+    return;
+  }
+
+  const hasText = Boolean(contextText.trim());
+  button.disabled = !hasText && currentView !== "source-text";
+}
+
+function normalizeScanSummary(summary) {
+  const text = toReaderText(summary || "");
+
+  if (!text) {
+    return "AI 已完成扫盲词识别。";
+  }
+
+  if (
+    text.startsWith("{") ||
+    text.startsWith("[") ||
+    text.includes('"summary"') ||
+    text.includes('"terms"')
+  ) {
+    return "AI 返回格式异常，请减少识别范围后重试。";
+  }
+
+  return text;
 }
 
 function pushOverlayView(nextView) {
@@ -1825,6 +1867,8 @@ function restorePreviousView(fallback) {
   updateAiSettingsToggle(currentView === "ai-settings");
   updateSessionToggle(currentView === "session" || currentView === "session-detail");
   updateManualInputToggle(currentView === "manual-input");
+  updateSourceTextToggle(currentView === "source-text");
+  updateSourceTextButtonState();
 }
 
 function clearOverlayStack() {
@@ -1832,6 +1876,8 @@ function clearOverlayStack() {
   updateAiSettingsToggle(false);
   updateSessionToggle(false);
   updateManualInputToggle(false);
+  updateSourceTextToggle(false);
+  updateSourceTextButtonState();
 }
 
 function clearPageSelection() {
@@ -1842,28 +1888,13 @@ function clearPageSelection() {
   }
 }
 
-function invalidatePendingAiRequests() {
-  selectedScanRequestId += 1;
-  explanationRequestId += 1;
-  studyScanRequestId += 1;
-}
-
-function renderStudyLinksForText(selectedText) {
-  const result = getRoleElement("result");
-
-  result.textContent = "";
-  renderStudyLinksSection(result, selectedText, {
-    includeExactSearch: true,
-    titleText: "\u641c\u7d22\u9009\u4e2d\u7684\u539f\u6587",
-    emptyText: "\u9009\u4e2d\u5185\u5bb9\u8fc7\u957f\u3002\u975e AI \u72b6\u6001\u4e0b\uff0c\u8bf7\u5355\u72ec\u9009\u4e2d\u4e00\u4e2a\u5173\u952e\u8bcd\u6216\u77ed\u8bed\u3002",
-    exactFallbackText: "\u53ef\u4ee5\u76f4\u63a5\u641c\u9009\u4e2d\u539f\u6587\u3002",
-  });
-  currentView = "keyword-scan";
-}
-
 function renderStudyLinksSection(result, selectedText, options = {}) {
+  if (!shouldShowStudyLinks()) {
+    return;
+  }
+
   const exactSearchText = options.includeExactSearch
-    ? buildExactSearchText(selectedText)
+    ? toReadableSearchText(selectedText)
     : "";
 
   const summary = document.createElement("p");
@@ -1882,40 +1913,42 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
     return;
   }
 
-  if (exactSearchText) {
-    const exactLinks = document.createElement("div");
-    exactLinks.className = "sbc-exact-search";
+  const exactLinks = document.createElement("div");
+  exactLinks.className = "sbc-exact-search";
 
-    const exactTitle = document.createElement("span");
-    exactTitle.className = "sbc-exact-title";
-    exactTitle.textContent = "\u641c\u7d22\u5168\u6587";
-    exactLinks.appendChild(exactTitle);
+  const exactTitle = document.createElement("span");
+  exactTitle.className = "sbc-exact-title";
+  exactTitle.textContent = "\u641c\u7d22\u5168\u6587";
+  exactLinks.appendChild(exactTitle);
 
-    const legend = document.createElement("p");
-    legend.className = "sbc-link-legend";
-    legend.textContent = "\u84dd\u8272\u4e3a\u56fd\u5185\u8f83\u5e38\u7528\u5165\u53e3\uff1b\u6a59\u8272\u8868\u793a\u56fd\u5185\u8bbf\u95ee\u53ef\u80fd\u4e0d\u7a33\u5b9a\u3002";
-    exactLinks.appendChild(legend);
+  const legend = document.createElement("p");
+  legend.className = "sbc-link-legend";
+  legend.textContent = "蓝色为国内常用入口；橙色为国外资料（GitHub、维基等），访问可能不稳定。";
+  exactLinks.appendChild(legend);
 
-    const fullText = document.createElement("textarea");
-    fullText.className = "sbc-full-search-text";
-    fullText.readOnly = true;
-    fullText.rows = Math.min(4, Math.max(2, Math.ceil(exactSearchText.length / 56)));
-    fullText.value = exactSearchText;
-    exactLinks.appendChild(fullText);
+  const fullText = document.createElement("textarea");
+  fullText.className = "sbc-full-search-text";
+  fullText.readOnly = true;
+  fullText.rows = Math.min(4, Math.max(2, Math.ceil(exactSearchText.length / 56)));
+  fullText.value = exactSearchText;
+  exactLinks.appendChild(fullText);
 
-    const links = document.createElement("div");
-    links.className = "sbc-study-links";
+  const links = document.createElement("div");
+  links.className = "sbc-study-links";
 
-    for (const link of buildExactStudyLinks(exactSearchText)) {
-      links.appendChild(createStudyAnchor(link));
-    }
-
-    exactLinks.appendChild(links);
-    result.appendChild(exactLinks);
+  for (const link of buildExactStudyLinks(exactSearchText)) {
+    links.appendChild(createStudyAnchor(link));
   }
+
+  exactLinks.appendChild(links);
+  result.appendChild(exactLinks);
 }
 
 function renderStudyQueryLinksSection(result, searchQueries, options = {}) {
+  if (!shouldShowStudyLinks()) {
+    return;
+  }
+
   const queries = Array.isArray(searchQueries)
     ? searchQueries
         .map((query) => toReadableSearchText(String(query || "")))
@@ -1940,7 +1973,7 @@ function renderStudyQueryLinksSection(result, searchQueries, options = {}) {
 
   const legend = document.createElement("p");
   legend.className = "sbc-link-legend";
-  legend.textContent = "搜索词由 AI 根据当前内容生成；蓝色为国内较常用入口，橙色表示国内访问可能不稳定。";
+  legend.textContent = "蓝色为国内常用入口；橙色为国外资料（GitHub、维基等），访问可能不稳定。";
   exactLinks.appendChild(legend);
 
   const links = document.createElement("div");
@@ -1952,10 +1985,6 @@ function renderStudyQueryLinksSection(result, searchQueries, options = {}) {
 
   exactLinks.appendChild(links);
   result.appendChild(exactLinks);
-}
-
-function buildExactSearchText(text) {
-  return toReadableSearchText(text);
 }
 
 function normalizeSearchText(text) {
@@ -2249,65 +2278,18 @@ function toSubscript(value) {
   return String(value).split("").map((char) => map[char] || char).join("");
 }
 
-function buildExactStudyLinks(text) {
-  const encodedText = encodeURIComponent(text);
-
-  return [
-    {
-      label: "Bing / Edge",
-      className: "sbc-link-domestic",
-      url: `https://www.bing.com/search?q=${encodedText}`,
-    },
-    {
-      label: "\u767e\u5ea6",
-      className: "sbc-link-domestic",
-      url: `https://www.baidu.com/s?wd=${encodedText}`,
-    },
-    {
-      label: "\u67e5\u51fa\u5904",
-      className: "sbc-link-domestic",
-      url: buildExactBingUrl(text),
-    },
-    {
-      label: "Google",
-      className: "sbc-link-limited",
-      url: `https://www.google.com/search?q=${encodedText}`,
-    },
-    {
-      label: "\u7ef4\u57fa\u767e\u79d1",
-      className: "sbc-link-limited",
-      url: `https://en.wikipedia.org/w/index.php?search=${encodedText}`,
-    },
-  ];
-}
-
-function buildExactBingUrl(term) {
-  return `https://www.bing.com/search?q=${encodeURIComponent(`"${term}"`)}`;
-}
-
-function dedupeLinks(links) {
-  const seen = new Set();
-  const result = [];
-
-  for (const link of links) {
-    if (!link.url || seen.has(link.url)) {
-      continue;
-    }
-
-    seen.add(link.url);
-    result.push(link);
-  }
-
-  return result;
-}
-
 function createStudyAnchor(link) {
   const anchor = document.createElement("a");
   anchor.href = link.url;
   anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
-  anchor.textContent = link.label;
-  anchor.className = link.className;
+  anchor.className = `${link.className} sbc-study-link-line`;
+  anchor.textContent = link.label || formatStudyLinkLabel(link.site || "搜索", link.query || "");
+
+  if (link.query) {
+    anchor.title = link.query;
+  }
+
   return anchor;
 }
 

@@ -1,7 +1,10 @@
 import json
 import re
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
+
+# DeepSeek 是国内 API，强制不走系统/环境代理，避免本地代理未开启时连接被拒（WinError 10061）
+_no_proxy_opener = build_opener(ProxyHandler({}))
 
 from ai_skill import get_ai_skill_prompt
 from ai_settings import get_ai_runtime_settings
@@ -19,8 +22,9 @@ from schemas import (
 )
 from session_store import add_followup_item, add_session_item
 
-EXPLAIN_MAX_TOKENS = 1250
-SCAN_MAX_TOKENS = 700
+EXPLAIN_MAX_TOKENS = 900
+SCAN_MAX_TOKENS = 800
+SCAN_DEFAULT_MAX_TERMS = 6
 
 
 def generate_explanation(request: ExplainRequest) -> ExplainResponse:
@@ -123,9 +127,17 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
             "role": "system",
             "content": _with_ai_skill(
                 "你是一个面向中国大学生的实时辅学助手。你只做扫盲词识别："
-                "从页面文本中找出最可能阻碍理解、最值得马上补基础的概念。"
+                "从“待识别文本”里找出最可能阻碍理解、最值得马上补基础的概念。"
+                "最重要的硬性约束：只能依据“待识别文本”字段里真实出现的内容来识别，"
+                "扫盲词必须是该文本里出现的、或该文本明确直接谈及的概念。"
+                "页面标题和页面地址只是背景信息，绝不能作为提取依据，"
+                "更不能因为页面属于某个学科，就臆造出该文本里根本没有的该学科概念。"
+                "如果“待识别文本”是残缺词组、虚词、连接片段、孤立的助词或标点、"
+                "或不包含任何完整独立概念（例如只有“的意义”“关于”“方法”“这个”这类），"
+                "必须返回空的 terms 数组，并在 summary 里说明选中内容太短或不完整、无法识别扫盲词。"
+                "宁可返回空，也不要牵强联想或补充文本之外的相关词。"
                 "不要用规则凑数量，不要挑“概念、定理、算法、公式”这类过泛词。"
-                "优先选择学科术语、专有名词、模型名、方法名、符号表达式、教材中的核心概念。"
+                "优先选择文本中真实出现的学科术语、专有名词、模型名、方法名、符号表达式、核心概念。"
                 "同时由你判断每个词适合查什么资料，前端不会再用关键词规则区分学科。"
                 "每个词给用户看的文案必须像一句简短询问，不暴露推理过程。"
                 "返回必须是严格 JSON，不要使用 Markdown。"
@@ -153,18 +165,13 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "]"
                 "}\n\n"
                 "筛选标准：\n"
-                "- 宁缺毋滥，没有独立概念就少返回。\n"
-                "- 避免动宾短语、连接语义片段、残缺切词。\n"
-                "- 避免只因为频繁出现就入选。\n"
-                "- search_queries 由你负责体现资料类型，不要只返回裸词；每个词给 2 到 4 个可直接搜索的 query，至少一个中文 query。\n"
-                "- 编程、API、框架、工具相关 query 可包含“官方文档”“代码示例”“入门教程”“常见报错”等意图词。\n"
-                "- 数学、公式、证明、算法相关 query 可包含“直观解释”“例题”“证明讲解”“B站讲解”等意图词。\n"
-                "- 英文术语、缩写、专有名词相关 query 可包含“中文释义”“词典”“背景介绍”等意图词。\n"
-                "- 根据页面语境选择最合适的资料意图，不要机械套模板。\n"
-                "- question 面向用户发问，使用“需要了解……”句式，不要使用责备式表达。\n"
-                "- brief 必须短，不要解释一整段。\n"
-                "- priority 取 1 到 5，1 表示最优先。\n\n"
-                f"页面文本：\n{source_text}"
+                "- 只识别“待识别文本”里真实出现或它明确直接谈及的概念，不要引入文本之外的词。\n"
+                "- 不得根据页面标题或页面地址所属学科去补充该文本没有的概念。\n"
+                "- 若文本是残缺词组、虚词、连接片段、孤立助词/标点，或没有完整独立概念，terms 返回空数组。\n"
+                "- 宁缺毋滥；残缺词组、虚词、连接片段必须返回空 terms。\n"
+                "- search_queries 按本地 AI skill 中的资料类型灵活生成，体现 GitHub/词典/官方文档/B站/3Blue1Brown 等意图。\n"
+                "- question 用“需要了解……”句式；brief 不超过 45 字。\n\n"
+                f"待识别文本：\n{source_text}"
             ),
         },
     ]
@@ -180,12 +187,16 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
             provider="deepseek-error",
         )
 
-    data = _parse_json_object(content)
+    data = _parse_scan_response(content)
     terms = _normalize_terms(data.get("terms", []), request.max_terms)
+    summary = _clean_reader_text(str(data.get("summary") or ""))[:120]
+
+    if _looks_like_raw_json_summary(summary):
+        summary = "AI 返回格式异常，请减少识别范围后重试。"
 
     return StudyScanResponse(
         terms=terms,
-        summary=_clean_reader_text(str(data.get("summary") or "已完成 AI 扫盲词识别。"))[:120],
+        summary=summary or "已完成 AI 扫盲词识别。",
         source=_summarize_source(source_text),
         mode=request.mode,
         provider="deepseek",
@@ -255,8 +266,8 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "- key_points 由你从回答内容中提炼，不要依赖“关键、要点、误区”等固定词。\n"
                     "- learning_path 要直接给用户分析理解脉络，说明应按什么顺序抓住这个问题。\n"
                     "- pitfalls 要指出学习中最可能卡住的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                    "- search_queries 由你根据追问类型生成 1 到 3 个，不要只返回裸词；可包含“官方文档、代码示例、例题、证明讲解、中文释义”等资料意图。\n"
-                    "- answer 正文控制在 650 个中文字以内，允许比简短回答更饱满。\n\n"
+                    "- search_queries 按本地 AI skill 灵活生成 1 到 3 个 query。\n"
+                    "- answer 正文控制在 550 字以内。\n\n"
                     f"{selected_text}"
                 ),
             },
@@ -292,10 +303,8 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "key_points 由你从解释内容中提炼，不要依赖固定标记词。\n"
                 "learning_path 要直接给用户分析理解脉络，说明先抓什么、再看什么、最后怎么用。\n"
                 "pitfalls 要指出学习中最可能遇到的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                "search_queries 由你判断学习资料意图，每次给 2 到 4 个可直接搜索的 query，至少一个中文 query。\n"
-                "编程/API 可包含“官方文档、代码示例、常见报错”；数学/证明可包含“直观解释、例题、证明讲解、B站讲解”；英文术语可包含“中文释义、词典”。\n"
-                "根据选中内容选择最合适的资料意图，不要机械套模板。\n"
-                "answer 正文控制在 620 个中文字以内，内容要比极简定义更饱满。\n\n"
+                "search_queries 按本地 AI skill 生成 2 到 3 个 query。\n"
+                "answer 正文控制在 550 字以内。\n\n"
                 f"选中内容：\n{selected_text}"
             ),
         },
@@ -347,7 +356,7 @@ def _deepseek_chat(
     )
 
     try:
-        with urlopen(request, timeout=DEEPSEEK_TIMEOUT_SECONDS) as response:
+        with _no_proxy_opener.open(request, timeout=DEEPSEEK_TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
@@ -408,6 +417,123 @@ def _build_missing_key_scan_response(
     )
 
 
+def _parse_scan_response(content: str) -> dict:
+    data = _parse_json_object(content)
+    summary = str(data.get("summary") or "").strip()
+    terms = data.get("terms", [])
+
+    if _looks_like_raw_json_summary(summary) or not isinstance(terms, list) or not terms:
+        recovered = _recover_scan_payload(content)
+        if recovered:
+            return recovered
+
+    if not summary:
+        recovered_summary = _extract_json_string_field(content, "summary")
+        if recovered_summary:
+            data["summary"] = recovered_summary
+
+    if not isinstance(terms, list) or not terms:
+        recovered_terms = _recover_scan_terms(content)
+        if recovered_terms:
+            data["terms"] = recovered_terms
+
+    return data
+
+
+def _looks_like_raw_json_summary(text: str) -> bool:
+    stripped = text.strip()
+
+    if not stripped:
+        return False
+
+    if stripped.startswith(("{", "[", '"summary"', '"terms"')):
+        return True
+
+    return '"summary"' in stripped or '"terms"' in stripped
+
+
+def _extract_json_string_field(content: str, field: str) -> str:
+    pattern = rf'"{re.escape(field)}"\s*:\s*"((?:[^"\\]|\\.)*)"'
+    match = re.search(pattern, content, re.DOTALL)
+
+    if not match:
+        return ""
+
+    try:
+        return json.loads(f'"{match.group(1)}"')
+    except json.JSONDecodeError:
+        return match.group(1).replace("\\n", "\n").replace('\\"', '"')
+
+
+def _recover_scan_terms(content: str) -> list[dict]:
+    terms: list[dict] = []
+    seen: set[str] = set()
+
+    for match in re.finditer(
+        r'\{\s*"term"\s*:\s*"((?:[^"\\]|\\.)*)"(.*?)\}',
+        content,
+        re.DOTALL,
+    ):
+        try:
+            term = json.loads(f'"{match.group(1)}"')
+        except json.JSONDecodeError:
+            term = match.group(1)
+
+        key = str(term).strip().lower()
+
+        if not key or key in seen:
+            continue
+
+        seen.add(key)
+        tail = match.group(2)
+        question = _extract_json_string_field("{" + tail, "question")
+        brief = _extract_json_string_field("{" + tail, "brief")
+        search_queries = _extract_json_string_list("{" + tail, "search_queries")
+
+        terms.append(
+            {
+                "term": str(term).strip(),
+                "question": question,
+                "brief": brief,
+                "search_queries": search_queries,
+                "priority": 3,
+            },
+        )
+
+    return terms
+
+
+def _extract_json_string_list(content: str, field: str) -> list[str]:
+    match = re.search(rf'"{re.escape(field)}"\s*:\s*\[(.*?)\]', content, re.DOTALL)
+
+    if not match:
+        return []
+
+    values = re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))
+    result: list[str] = []
+
+    for value in values:
+        try:
+            result.append(json.loads(f'"{value}"'))
+        except json.JSONDecodeError:
+            result.append(value.replace("\\n", "\n").replace('\\"', '"'))
+
+    return result
+
+
+def _recover_scan_payload(content: str) -> dict | None:
+    summary = _extract_json_string_field(content, "summary")
+    terms = _recover_scan_terms(content)
+
+    if summary or terms:
+        return {
+            "summary": summary or "已完成 AI 扫盲词识别。",
+            "terms": terms,
+        }
+
+    return None
+
+
 def _parse_json_object(content: str) -> dict:
     cleaned = content.strip()
 
@@ -422,12 +548,22 @@ def _parse_json_object(content: str) -> dict:
         end = cleaned.rfind("}")
 
         if start == -1 or end == -1 or end <= start:
-            return {"summary": cleaned[:200], "terms": []}
+            return {
+                "summary": "AI 返回格式暂时无法解析，请减少识别范围后重试。",
+                "terms": _recover_scan_terms(cleaned),
+            }
 
         try:
             data = json.loads(cleaned[start : end + 1])
         except json.JSONDecodeError:
-            return {"summary": cleaned[:200], "terms": []}
+            recovered = _recover_scan_payload(cleaned)
+            if recovered:
+                return recovered
+
+            return {
+                "summary": "AI 返回格式暂时无法解析，请减少识别范围后重试。",
+                "terms": [],
+            }
 
     return data if isinstance(data, dict) else {"summary": "", "terms": []}
 
@@ -453,7 +589,7 @@ def _normalize_explain_response(
     learning_path = _normalize_text_list(data.get("learning_path"), limit=3, item_limit=90)
     pitfalls = _normalize_text_list(data.get("pitfalls"), limit=3, item_limit=90)
 
-    search_queries = _normalize_text_list(data.get("search_queries"), limit=4, item_limit=100)
+    search_queries = _normalize_text_list(data.get("search_queries"), limit=3, item_limit=100)
     if not search_queries:
         search_queries = _build_local_search_queries(selected_text)
 
@@ -512,7 +648,7 @@ def _normalize_terms(raw_terms: object, max_terms: int) -> list[StudyTerm]:
                 reason=_clean_reader_text(str(raw.get("reason") or ""))[:100],
                 question=_normalize_question(raw, term),
                 brief=_clean_reader_text(str(raw.get("brief") or ""))[:80],
-                search_queries=[str(query).strip()[:100] for query in search_queries if str(query).strip()][:4],
+                search_queries=[str(query).strip()[:100] for query in search_queries if str(query).strip()][:3],
                 priority=_safe_priority(raw.get("priority")),
             ),
         )

@@ -1,0 +1,206 @@
+:root {
+  --sbc-pdf-bg: #f1f3f4;
+  --sbc-pdf-toolbar-bg: #202124;
+  --sbc-pdf-toolbar-fg: #f1f3f4;
+  --sbc-pdf-page-bg: #ffffff;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--sbc-pdf-bg);
+  color: #202124;
+  font-family:
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+#sbc-pdf-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: var(--sbc-pdf-toolbar-bg);
+  color: var(--sbc-pdf-toolbar-fg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.sbc-pdf-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.sbc-pdf-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.sbc-pdf-tools button {
+  min-width: 30px;
+  min-height: 28px;
+  border: 1px solid #5f6368;
+  border-radius: 6px;
+  background: #303134;
+  color: #f1f3f4;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.sbc-pdf-tools button:hover {
+  background: #3c4043;
+}
+
+.sbc-pdf-status {
+  flex: 0 0 auto;
+  min-width: 64px;
+  color: #bdc1c6;
+  font-size: 12px;
+  text-align: right;
+}
+
+#sbc-pdf-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 16px 64px;
+}
+
+.sbc-pdf-page {
+  position: relative;
+  background: var(--sbc-pdf-page-bg);
+  box-shadow: 0 2px 10px rgba(32, 33, 36, 0.28);
+}
+
+.sbc-pdf-page canvas {
+  display: block;
+}
+
+.sbc-pdf-page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #80868b;
+  font-size: 13px;
+}
+
+.sbc-pdf-error {
+  max-width: 640px;
+  margin-top: 40px;
+  padding: 18px 20px;
+  border: 1px solid #f3c9c0;
+  border-radius: 8px;
+  background: #fff6f4;
+  color: #5f2120;
+}
+
+.sbc-pdf-error-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sbc-pdf-error-url {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #fdece9;
+  color: #7a2e26;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.sbc-pdf-error-hint {
+  margin: 10px 0 0;
+  color: #80565a;
+  font-size: 12.5px;
+}
+
+/* pdf.js 文字层（来自官方 pdf_viewer.css 的核心规则，保证中文选区对齐） */
+.textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.textLayer .markedContent {
+  display: contents;
+}
+
+.textLayer span[role="img"] {
+  user-select: none;
+  cursor: default;
+}
+
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+/* 选区高亮：让用户清楚看到自己选了什么 */
+.textLayer ::selection {
+  background: rgba(26, 115, 232, 0.3);
+}

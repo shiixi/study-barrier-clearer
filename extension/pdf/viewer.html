@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>辅学 PDF 阅读器</title>
+    <link rel="stylesheet" href="viewer.css" />
+    <link rel="stylesheet" href="../floating.css" />
+  </head>
+  <body>
+    <header id="sbc-pdf-toolbar">
+      <span id="sbc-pdf-name" class="sbc-pdf-name">辅学 PDF 阅读器</span>
+      <div class="sbc-pdf-tools">
+        <button type="button" id="sbc-pdf-zoom-out" title="缩小">－</button>
+        <span id="sbc-pdf-zoom-level">100%</span>
+        <button type="button" id="sbc-pdf-zoom-in" title="放大">＋</button>
+        <span id="sbc-pdf-page-info">第 0 / 0 页</span>
+      </div>
+      <span id="sbc-pdf-status" class="sbc-pdf-status">准备中</span>
+    </header>
+    <main id="sbc-pdf-container" aria-live="polite"></main>
+
+    <!-- 复用现有浮窗与选区逻辑：选中文字后即可“补基础” -->
+    <script src="../study-links.js"></script>
+    <script src="../content.js"></script>
+    <script type="module" src="viewer.js"></script>
+  </body>
+</html>
