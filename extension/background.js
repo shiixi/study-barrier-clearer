@@ -3,6 +3,14 @@ const DEFAULT_BACKEND_URL = "http://127.0.0.1:8765";
 const PDF_HTTP_RULE_ID = 1001;
 const PDF_FILE_RULE_ID = 1002;
 
+const BACKEND_ROUTES = {
+  SBC_EXPLAIN_SELECTION: { path: "/explain", method: "POST" },
+  SBC_GET_SESSION: { path: "/session", method: "GET" },
+  SBC_SCAN_STUDY_TERMS: { path: "/study/scan-text", method: "POST" },
+  SBC_GET_AI_SETTINGS: { path: "/ai/settings", method: "GET" },
+  SBC_SAVE_AI_SETTINGS: { path: "/ai/settings", method: "POST" },
+};
+
 async function ensurePdfRedirectRule() {
   const viewerUrl = chrome.runtime.getURL("pdf/viewer.html");
 
@@ -50,92 +58,35 @@ chrome.runtime.onInstalled.addListener(ensurePdfRedirectRule);
 chrome.runtime.onStartup.addListener(ensurePdfRedirectRule);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type === "SBC_EXPLAIN_SELECTION") {
-    requestExplanation(message.payload)
-      .then((data) => {
-        sendResponse({ ok: true, data });
-      })
-      .catch((error) => {
-        sendResponse({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
+  const route = BACKEND_ROUTES[message?.type];
 
-    return true;
+  if (!route) {
+    return false;
   }
 
-  if (message?.type === "SBC_GET_SESSION") {
-    requestSession()
-      .then((data) => {
-        sendResponse({ ok: true, data });
-      })
-      .catch((error) => {
-        sendResponse({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+  requestBackendJson(route, message.payload)
+    .then((data) => {
+      sendResponse({ ok: true, data });
+    })
+    .catch((error) => {
+      sendResponse({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
       });
+    });
 
-    return true;
-  }
-
-  if (message?.type === "SBC_SCAN_STUDY_TERMS") {
-    requestStudyScan(message.payload)
-      .then((data) => {
-        sendResponse({ ok: true, data });
-      })
-      .catch((error) => {
-        sendResponse({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-
-    return true;
-  }
-
-  if (message?.type === "SBC_GET_AI_SETTINGS") {
-    requestAiSettings()
-      .then((data) => {
-        sendResponse({ ok: true, data });
-      })
-      .catch((error) => {
-        sendResponse({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-
-    return true;
-  }
-
-  if (message?.type === "SBC_SAVE_AI_SETTINGS") {
-    saveAiSettings(message.payload)
-      .then((data) => {
-        sendResponse({ ok: true, data });
-      })
-      .catch((error) => {
-        sendResponse({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-
-    return true;
-  }
-
-  return false;
+  return true;
 });
 
-async function requestExplanation(payload) {
-  const response = await fetchBackend("/explain", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
+async function requestBackendJson(route, payload) {
+  const options = { method: route.method };
+
+  if (route.method === "POST") {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(payload || {});
+  }
+
+  const response = await fetchBackend(route.path, options);
 
   if (!response.ok) {
     const errorText = await response.text();
@@ -145,63 +96,7 @@ async function requestExplanation(payload) {
   return response.json();
 }
 
-async function requestSession() {
-  const response = await fetchBackend("/session");
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
-  }
-
-  return response.json();
-}
-
-async function requestStudyScan(payload) {
-  const response = await fetchBackend("/study/scan-text", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
-  }
-
-  return response.json();
-}
-
-async function requestAiSettings() {
-  const response = await fetchBackend("/ai/settings");
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
-  }
-
-  return response.json();
-}
-
-async function saveAiSettings(payload) {
-  const response = await fetchBackend("/ai/settings", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`本地后端返回 ${response.status}: ${errorText}`);
-  }
-
-  return response.json();
-}
-
-async function fetchBackend(path, options) {
+async function fetchBackend(path, options = {}) {
   try {
     return await fetch(`${DEFAULT_BACKEND_URL}${path}`, options);
   } catch (error) {

@@ -12,6 +12,8 @@ from config import (
 )
 from schemas import AiSettingsRequest, AiSettingsResponse
 
+PROFILE_FIELDS = ("grade", "major", "study_goal", "tone")
+
 
 @dataclass(frozen=True)
 class AiRuntimeSettings:
@@ -23,7 +25,10 @@ class AiRuntimeSettings:
 
 
 def get_ai_runtime_settings() -> AiRuntimeSettings:
-    stored = _read_settings_file()
+    return _runtime_settings_from_stored(_read_settings_file())
+
+
+def _runtime_settings_from_stored(stored: dict) -> AiRuntimeSettings:
     api_key = str(stored.get("api_key") or DEEPSEEK_API_KEY).strip()
     source = "local-file" if stored.get("api_key") else ("env" if DEEPSEEK_API_KEY else "none")
 
@@ -37,7 +42,8 @@ def get_ai_runtime_settings() -> AiRuntimeSettings:
 
 
 def get_ai_settings_response() -> AiSettingsResponse:
-    settings = get_ai_runtime_settings()
+    stored = _read_settings_file()
+    settings = _runtime_settings_from_stored(stored)
 
     return AiSettingsResponse(
         configured=bool(settings.api_key),
@@ -46,6 +52,7 @@ def get_ai_settings_response() -> AiSettingsResponse:
         base_url=settings.base_url,
         thinking=settings.thinking,
         key_hint=_mask_key(settings.api_key),
+        **_read_profile(stored),
     )
 
 
@@ -58,6 +65,7 @@ def save_ai_settings(request: AiSettingsRequest) -> AiSettingsResponse:
         "base_url": _choose_value(request.base_url, current.get("base_url") or DEEPSEEK_BASE_URL).rstrip("/"),
         "thinking": _choose_value(request.thinking, current.get("thinking") or DEEPSEEK_THINKING).lower(),
     }
+    next_settings.update(_profile_from_request(request, current))
 
     if next_settings["thinking"] not in {"enabled", "disabled", ""}:
         next_settings["thinking"] = "disabled"
@@ -88,6 +96,20 @@ def _choose_value(value: str | None, fallback: object) -> str:
         return str(fallback or "").strip()
 
     return value.strip()
+
+
+def _profile_from_request(request: AiSettingsRequest, current: dict) -> dict[str, str]:
+    return {
+        field: _choose_value(getattr(request, field), current.get(field))
+        for field in PROFILE_FIELDS
+    }
+
+
+def _read_profile(stored: dict) -> dict[str, str]:
+    return {
+        field: str(stored.get(field) or "").strip()
+        for field in PROFILE_FIELDS
+    }
 
 
 def _mask_key(api_key: str) -> str | None:

@@ -56,6 +56,10 @@ class AiSettingsRequest(BaseModel):
     model: Optional[str] = None
     base_url: Optional[str] = None
     thinking: Optional[str] = Field(default=None, pattern="^(|enabled|disabled)$")
+    grade: Optional[str] = None
+    major: Optional[str] = None
+    study_goal: Optional[str] = None
+    tone: Optional[str] = None
 
 
 class AiSettingsResponse(BaseModel):
@@ -65,6 +69,10 @@ class AiSettingsResponse(BaseModel):
     base_url: str
     thinking: str
     key_hint: Optional[str] = None
+    grade: str = ""
+    major: str = ""
+    study_goal: str = ""
+    tone: str = ""
 
 
 class SessionItem(BaseModel):

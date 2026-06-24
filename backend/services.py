@@ -24,7 +24,7 @@ from session_store import add_followup_item, add_session_item
 
 EXPLAIN_MAX_TOKENS = 900
 SCAN_MAX_TOKENS = 800
-SCAN_DEFAULT_MAX_TERMS = 6
+PARSE_ERROR_SUMMARY = "AI 返回格式暂时无法解析，请减少识别范围后重试。"
 
 
 def generate_explanation(request: ExplainRequest) -> ExplainResponse:
@@ -43,26 +43,11 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
             search_queries=[],
         )
 
-        if request.followup_session_id:
-            add_followup_item(
-                session_id=request.followup_session_id,
-                question=followup_question,
-                response=response,
-            )
-
-        return response
+        return _record_explanation_response(request, response, followup_question)
 
     if not settings.api_key:
         response = _build_missing_key_explanation(request, selected_text)
-        if request.followup_session_id:
-            add_followup_item(
-                session_id=request.followup_session_id,
-                question=followup_question,
-                response=response,
-            )
-        elif request.save_session:
-            add_session_item(request=request, response=response)
-        return response
+        return _record_explanation_response(request, response, followup_question)
 
     messages = _build_explain_messages(request, selected_text)
 
@@ -78,15 +63,7 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
             provider="deepseek-error",
             search_queries=_build_local_search_queries(selected_text),
         )
-        if request.followup_session_id:
-            add_followup_item(
-                session_id=request.followup_session_id,
-                question=followup_question,
-                response=response,
-            )
-        elif request.save_session:
-            add_session_item(request=request, response=response)
-        return response
+        return _record_explanation_response(request, response, followup_question)
 
     data = _parse_json_object(content)
     answer, key_points, learning_path, pitfalls, search_queries = _normalize_explain_response(
@@ -104,6 +81,14 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
         provider="deepseek",
         search_queries=search_queries,
     )
+    return _record_explanation_response(request, response, followup_question)
+
+
+def _record_explanation_response(
+    request: ExplainRequest,
+    response: ExplainResponse,
+    followup_question: str,
+) -> ExplainResponse:
     if request.followup_session_id:
         add_followup_item(
             session_id=request.followup_session_id,
@@ -112,6 +97,7 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
         )
     elif request.save_session:
         add_session_item(request=request, response=response)
+
     return response
 
 
@@ -169,7 +155,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "- 不得根据页面标题或页面地址所属学科去补充该文本没有的概念。\n"
                 "- 若文本是残缺词组、虚词、连接片段、孤立助词/标点，或没有完整独立概念，terms 返回空数组。\n"
                 "- 宁缺毋滥；残缺词组、虚词、连接片段必须返回空 terms。\n"
-                "- search_queries 按本地 AI skill 中的资料类型灵活生成，体现 GitHub/词典/官方文档/B站/3Blue1Brown 等意图。\n"
+                "- search_queries 按本地 AI skill 生成“目标：词条”格式，让前端按目标选择入口。\n"
                 "- question 用“需要了解……”句式；brief 不超过 45 字。\n\n"
                 f"待识别文本：\n{source_text}"
             ),
@@ -266,7 +252,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "- key_points 由你从回答内容中提炼，不要依赖“关键、要点、误区”等固定词。\n"
                     "- learning_path 要直接给用户分析理解脉络，说明应按什么顺序抓住这个问题。\n"
                     "- pitfalls 要指出学习中最可能卡住的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                    "- search_queries 按本地 AI skill 灵活生成 1 到 3 个 query。\n"
+                    "- search_queries 按本地 AI skill 生成 1 到 3 个“目标：词条”query。\n"
                     "- answer 正文控制在 550 字以内。\n\n"
                     f"{selected_text}"
                 ),
@@ -303,7 +289,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "key_points 由你从解释内容中提炼，不要依赖固定标记词。\n"
                 "learning_path 要直接给用户分析理解脉络，说明先抓什么、再看什么、最后怎么用。\n"
                 "pitfalls 要指出学习中最可能遇到的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                "search_queries 按本地 AI skill 生成 2 到 3 个 query。\n"
+                "search_queries 按本地 AI skill 生成 2 到 3 个“目标：词条”query。\n"
                 "answer 正文控制在 550 字以内。\n\n"
                 f"选中内容：\n{selected_text}"
             ),
@@ -468,12 +454,15 @@ def _extract_json_string_field(content: str, field: str) -> str:
 def _recover_scan_terms(content: str) -> list[dict]:
     terms: list[dict] = []
     seen: set[str] = set()
+    matches = list(
+        re.finditer(
+            r'"term"\s*:\s*"((?:[^"\\]|\\.)*)"',
+            content,
+            re.DOTALL,
+        ),
+    )
 
-    for match in re.finditer(
-        r'\{\s*"term"\s*:\s*"((?:[^"\\]|\\.)*)"(.*?)\}',
-        content,
-        re.DOTALL,
-    ):
+    for index, match in enumerate(matches):
         try:
             term = json.loads(f'"{match.group(1)}"')
         except json.JSONDecodeError:
@@ -485,17 +474,15 @@ def _recover_scan_terms(content: str) -> list[dict]:
             continue
 
         seen.add(key)
-        tail = match.group(2)
-        question = _extract_json_string_field("{" + tail, "question")
-        brief = _extract_json_string_field("{" + tail, "brief")
-        search_queries = _extract_json_string_list("{" + tail, "search_queries")
+        tail_end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
+        tail = content[match.end() : tail_end]
 
         terms.append(
             {
                 "term": str(term).strip(),
-                "question": question,
-                "brief": brief,
-                "search_queries": search_queries,
+                "question": _extract_json_string_field(tail, "question"),
+                "brief": _extract_json_string_field(tail, "brief"),
+                "search_queries": _extract_json_string_list(tail, "search_queries"),
                 "priority": 3,
             },
         )
@@ -548,22 +535,12 @@ def _parse_json_object(content: str) -> dict:
         end = cleaned.rfind("}")
 
         if start == -1 or end == -1 or end <= start:
-            return {
-                "summary": "AI 返回格式暂时无法解析，请减少识别范围后重试。",
-                "terms": _recover_scan_terms(cleaned),
-            }
+            return {"summary": PARSE_ERROR_SUMMARY, "terms": []}
 
         try:
             data = json.loads(cleaned[start : end + 1])
         except json.JSONDecodeError:
-            recovered = _recover_scan_payload(cleaned)
-            if recovered:
-                return recovered
-
-            return {
-                "summary": "AI 返回格式暂时无法解析，请减少识别范围后重试。",
-                "terms": [],
-            }
+            return {"summary": PARSE_ERROR_SUMMARY, "terms": []}
 
     return data if isinstance(data, dict) else {"summary": "", "terms": []}
 

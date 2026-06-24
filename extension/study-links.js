@@ -1,62 +1,164 @@
 (function initStudyLinks(global) {
-  const STUDY_SITES = {
-    baidu: {
-      label: "百度",
-      className: "sbc-link-domestic",
-      buildUrl: (query) => `https://www.baidu.com/s?wd=${encodeURIComponent(query)}`,
-    },
-    bilibili: {
-      label: "B站",
-      className: "sbc-link-domestic",
-      buildUrl: (query) =>
-        `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`,
-    },
-    bing: {
-      label: "Bing",
-      className: "sbc-link-domestic",
-      buildUrl: (query) => `https://www.bing.com/search?q=${encodeURIComponent(query)}`,
-    },
-    google: {
-      label: "Google",
-      className: "sbc-link-limited",
-      buildUrl: (query) => `https://www.google.com/search?q=${encodeURIComponent(query)}`,
-    },
-    github: {
-      label: "GitHub",
-      className: "sbc-link-limited",
-      buildUrl: (query) =>
-        `https://github.com/search?q=${encodeURIComponent(query)}&type=repositories`,
-    },
-    stackoverflow: {
-      label: "Stack Overflow",
-      className: "sbc-link-limited",
-      buildUrl: (query) => `https://stackoverflow.com/search?q=${encodeURIComponent(query)}`,
-    },
-    mdn: {
-      label: "MDN",
-      className: "sbc-link-limited",
-      buildUrl: (query) =>
-        `https://developer.mozilla.org/zh-CN/search?q=${encodeURIComponent(query)}`,
-    },
-    wikipedia: {
-      label: "维基百科",
-      className: "sbc-link-limited",
-      buildUrl: (query) =>
-        `https://zh.wikipedia.org/w/index.php?search=${encodeURIComponent(query)}`,
-    },
-    wiktionary: {
-      label: "Wiktionary",
-      className: "sbc-link-limited",
-      buildUrl: (query) =>
-        `https://en.wiktionary.org/w/index.php?search=${encodeURIComponent(query)}`,
-    },
-    source: {
-      label: "查出处",
-      className: "sbc-link-domestic",
-      buildUrl: (query) =>
-        `https://www.bing.com/search?q=${encodeURIComponent(`"${query}"`)}`,
-    },
+  const TARGETS = {
+    "b站": { label: "B站", className: "sbc-link-domestic", direct: "bilibili" },
+    bilibili: { label: "B站", className: "sbc-link-domestic", direct: "bilibili" },
+    github: { label: "GitHub", className: "sbc-link-limited", site: "github.com" },
+    "官方文档": { label: "官方文档", className: "sbc-link-limited", queryPrefix: "官方文档" },
+    mdn: { label: "MDN", className: "sbc-link-limited", site: "developer.mozilla.org" },
+    stackoverflow: { label: "Stack Overflow", className: "sbc-link-limited", site: "stackoverflow.com" },
+    "stack overflow": { label: "Stack Overflow", className: "sbc-link-limited", site: "stackoverflow.com" },
+    "词典": { label: "词典", className: "sbc-link-limited", site: "wiktionary.org" },
+    wiktionary: { label: "词典", className: "sbc-link-limited", site: "wiktionary.org" },
+    "维基": { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
+    "维基百科": { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
+    wikipedia: { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
+    "论文": { label: "论文", className: "sbc-link-limited", queryPrefix: "论文" },
+    "例题": { label: "例题", className: "sbc-link-domestic", queryPrefix: "例题" },
+    "查出处": { label: "查出处", className: "sbc-link-domestic", direct: "source" },
   };
+
+  function buildStudyLinksForQueries(searchQueries, options = {}) {
+    const parsedQueries = dedupeQueries(searchQueries).map(parseSearchQuery);
+    const links = [];
+    const maxLinks = options.maxLinks ?? 3;
+
+    for (const parsed of parsedQueries) {
+      if (links.length >= maxLinks) {
+        break;
+      }
+
+      links.push(buildTargetLink(resolveTarget(parsed.target), parsed.query));
+    }
+
+    const primaryQuery = parsedQueries[0]?.query;
+
+    if (links.length === 0 && primaryQuery) {
+      links.push(buildBingLink("Bing", primaryQuery), buildBilibiliLink(primaryQuery));
+    }
+
+    return dedupeLinks(links).slice(0, maxLinks);
+  }
+
+  function buildExactStudyLinks(text) {
+    const query = String(text || "").trim();
+
+    if (!query) {
+      return [];
+    }
+
+    return dedupeLinks([
+      buildBingLink("Bing", query),
+      buildGoogleLink(query),
+      buildSourceLink(query, `"${query}"`),
+      buildBingSiteLink("维基百科", "wikipedia.org", query),
+      buildBilibiliLink(query),
+    ]);
+  }
+
+  function parseSearchQuery(rawQuery) {
+    const query = String(rawQuery || "").trim();
+    const match = query.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
+
+    if (!match || !resolveTarget(match[1].trim().toLowerCase())) {
+      return { target: "", query };
+    }
+
+    return {
+      target: match[1].trim().toLowerCase(),
+      query: match[2].trim(),
+    };
+  }
+
+  function resolveTarget(rawTarget) {
+    return TARGETS[String(rawTarget || "").toLowerCase()] || null;
+  }
+
+  function buildTargetLink(target, term) {
+    if (!target) {
+      return buildBingLink("Bing", term);
+    }
+
+    if (target.direct === "bilibili") {
+      return buildBilibiliLink(term);
+    }
+
+    if (target.direct === "source") {
+      return buildSourceLink(term);
+    }
+
+    if (target.site) {
+      return buildBingSiteLink(target.label, target.site, term, target.className);
+    }
+
+    return buildBingIntentLink(target.label, term, target.queryPrefix || "", target.className);
+  }
+
+  function buildBingLink(label, query, className = "sbc-link-domestic") {
+    return buildStudyLink(label, query, `https://www.bing.com/search?q=${encodeURIComponent(query)}`, className);
+  }
+
+  function buildBingSiteLink(label, domain, query, className = "sbc-link-limited") {
+    const searchQuery = `site:${domain} ${query}`;
+
+    return buildStudyLink(
+      label,
+      searchQuery,
+      `https://www.bing.com/search?q=${encodeURIComponent(searchQuery)}`,
+      className,
+      query,
+    );
+  }
+
+  function buildBingIntentLink(label, query, intent, className) {
+    const searchQuery = `${query} ${intent}`.trim();
+
+    return buildStudyLink(
+      label,
+      searchQuery,
+      `https://www.bing.com/search?q=${encodeURIComponent(searchQuery)}`,
+      className,
+      query,
+    );
+  }
+
+  function buildGoogleLink(query) {
+    return buildStudyLink(
+      "Google",
+      query,
+      `https://www.google.com/search?q=${encodeURIComponent(query)}`,
+      "sbc-link-limited",
+    );
+  }
+
+  function buildBilibiliLink(query) {
+    return buildStudyLink(
+      "B站",
+      query,
+      `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`,
+      "sbc-link-domestic",
+    );
+  }
+
+  function buildSourceLink(query, labelQuery = query) {
+    return buildStudyLink(
+      "查出处",
+      labelQuery,
+      `https://www.bing.com/search?q=${encodeURIComponent(`"${query}"`)}`,
+      "sbc-link-domestic",
+    );
+  }
+
+  function buildStudyLink(site, query, url, className, labelQuery = query) {
+    const displayQuery = String(labelQuery || "").trim();
+
+    return {
+      site,
+      query: displayQuery,
+      label: formatStudyLinkLabel(site, displayQuery),
+      className,
+      url,
+    };
+  }
 
   function formatStudyLinkLabel(site, query) {
     const normalizedQuery = String(query || "").trim();
@@ -66,28 +168,9 @@
     }
 
     const displayQuery =
-      normalizedQuery.length > 52 ? `${normalizedQuery.slice(0, 52)}...` : normalizedQuery;
+      normalizedQuery.length > 38 ? `${normalizedQuery.slice(0, 38)}...` : normalizedQuery;
 
     return `${site}：${displayQuery}`;
-  }
-
-  function buildStudyLink(siteKey, query, labelQuery) {
-    const site = STUDY_SITES[siteKey];
-
-    if (!site) {
-      return null;
-    }
-
-    const normalizedQuery = String(labelQuery ?? query ?? "").trim();
-    const searchQuery = String(query ?? normalizedQuery).trim();
-
-    return {
-      site: site.label,
-      query: normalizedQuery,
-      label: formatStudyLinkLabel(site.label, normalizedQuery),
-      className: site.className,
-      url: site.buildUrl(searchQuery),
-    };
   }
 
   function dedupeQueries(queries) {
@@ -113,8 +196,8 @@
     const seen = new Set();
     const result = [];
 
-    for (const link of links) {
-      if (!link?.url || seen.has(link.url)) {
+    for (const link of links.filter(Boolean)) {
+      if (!link.url || seen.has(link.url)) {
         continue;
       }
 
@@ -123,93 +206,6 @@
     }
 
     return result;
-  }
-
-  function classifyQueryIntent(query) {
-    const text = String(query || "").toLowerCase();
-
-    if (
-      /github|stackoverflow|官方文档|api|代码|示例|报错|编程|python|javascript|typescript|rust|函数库|npm|包/.test(
-        text,
-      )
-    ) {
-      return "code";
-    }
-
-    if (
-      /3blue1brown|3b1b|线性代数|微积分|几何|证明|定理|公式|例题|直观|动画讲解|数学/.test(text)
-    ) {
-      return "math";
-    }
-
-    if (/b站|视频|讲解|教程|课程/.test(text)) {
-      return "video";
-    }
-
-    if (/词典|释义|英文|terminology|definition|wiki|维基|术语/.test(text)) {
-      return "dictionary";
-    }
-
-    return "general";
-  }
-
-  function siteKeysForIntent(intent, isPrimary) {
-    switch (intent) {
-      case "code":
-        return isPrimary ? ["github", "mdn", "stackoverflow"] : ["github", "mdn"];
-      case "math":
-        return isPrimary ? ["bilibili", "google", "wikipedia"] : ["bilibili", "wikipedia"];
-      case "video":
-        return isPrimary ? ["bilibili", "google"] : ["bilibili"];
-      case "dictionary":
-        return isPrimary ? ["wiktionary", "wikipedia", "baidu"] : ["wiktionary", "wikipedia"];
-      default:
-        return isPrimary ? ["bing", "bilibili", "wikipedia"] : ["bing", "bilibili"];
-    }
-  }
-
-  function buildStudyLinksForQueries(searchQueries, options = {}) {
-    const uniqueQueries = dedupeQueries(searchQueries);
-    const links = [];
-    const maxLinks = options.maxLinks ?? 6;
-
-    uniqueQueries.slice(0, 3).forEach((query, index) => {
-      const intent = classifyQueryIntent(query);
-      const siteKeys = siteKeysForIntent(intent, index === 0);
-      const perQueryLimit = index === 0 ? 3 : 1;
-
-      for (const siteKey of siteKeys.slice(0, perQueryLimit)) {
-        const link = buildStudyLink(siteKey, query);
-
-        if (link) {
-          links.push(link);
-        }
-      }
-    });
-
-    const primaryQuery = uniqueQueries[0];
-
-    if (primaryQuery && options.includeSource !== false) {
-      links.push(buildStudyLink("source", primaryQuery));
-    }
-
-    return dedupeLinks(links).slice(0, maxLinks);
-  }
-
-  function buildExactStudyLinks(text) {
-    const normalizedText = String(text || "").trim();
-
-    if (!normalizedText) {
-      return [];
-    }
-
-    return dedupeLinks([
-      buildStudyLink("bing", normalizedText),
-      buildStudyLink("google", normalizedText),
-      buildStudyLink("source", normalizedText, `"${normalizedText}"`),
-      buildStudyLink("wikipedia", normalizedText),
-      buildStudyLink("bilibili", normalizedText),
-    ]).filter(Boolean);
   }
 
   global.SBCStudyLinks = {
