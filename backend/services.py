@@ -35,7 +35,6 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
     if request.mode == "follow-up question" and _is_low_signal_followup(followup_question):
         response = ExplainResponse(
             answer="这个追问暂时看不出明确问题。请补充你想问的概念、公式或具体疑惑，我再继续解释。",
-            key_points=[request.mode],
             learning_path=[],
             pitfalls=[],
             cached=False,
@@ -56,7 +55,6 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
     except RuntimeError as error:
         response = ExplainResponse(
             answer=f"AI 请求失败：{error}",
-            key_points=["请检查后端网络", "请检查 DeepSeek API Key", request.mode],
             learning_path=[],
             pitfalls=[],
             cached=False,
@@ -66,15 +64,13 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
         return _record_explanation_response(request, response, followup_question)
 
     data = _parse_json_object(content)
-    answer, key_points, learning_path, pitfalls, search_queries = _normalize_explain_response(
+    answer, learning_path, pitfalls, search_queries = _normalize_explain_response(
         data,
         content,
-        request.mode,
         selected_text,
     )
     response = ExplainResponse(
         answer=answer,
-        key_points=key_points,
         learning_path=learning_path,
         pitfalls=pitfalls,
         cached=False,
@@ -145,7 +141,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "\"term\":\"扫盲词\","
                 "\"question\":\"需要了解这个词涉及的哪类基础知识吗？\","
                 "\"brief\":\"一句话解释，不超过45个中文字\","
-                "\"search_queries\":[\"适合中文用户的搜索词\",\"带资料意图的精确搜索词\"],"
+                "\"search_queries\":[\"B站：特征值\",\"维基：投影法\",\"线性代数\"],"
                 "\"priority\":1"
                 "}"
                 "]"
@@ -155,7 +151,10 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "- 不得根据页面标题或页面地址所属学科去补充该文本没有的概念。\n"
                 "- 若文本是残缺词组、虚词、连接片段、孤立助词/标点，或没有完整独立概念，terms 返回空数组。\n"
                 "- 宁缺毋滥；残缺词组、虚词、连接片段必须返回空 terms。\n"
-                "- search_queries 按本地 AI skill 生成“目标：词条”格式，让前端按目标选择入口。\n"
+                "- search_queries 按本地 AI skill 生成；每条只允许一个核心词条、一个专名、一个公式名或一个资料页。\n"
+                "- 不要追加“含义、解释、教程、对比、方向、证明、几何意义”等限定词，不要把多个词条塞进同一条。\n"
+                "- 可以用入口名、直接 URL 或完整搜索短语；只有确信 URL 是稳定公开资料页时才给直接 URL，不要编造 URL。\n"
+                "- 给 URL 时冒号前写真实资料名或站点名，不要写“目标”“标题”“链接”“资料”这类占位词。\n"
                 "- question 用“需要了解……”句式；brief 不超过 45 字。\n\n"
                 f"待识别文本：\n{source_text}"
             ),
@@ -173,7 +172,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
             provider="deepseek-error",
         )
 
-    data = _parse_scan_response(content)
+    data = _parse_json_object(content)
     terms = _normalize_terms(data.get("terms", []), request.max_terms)
     summary = _clean_reader_text(str(data.get("summary") or ""))[:120]
 
@@ -235,10 +234,9 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "请返回 JSON，格式如下：\n"
                     "{"
                     "\"answer\":\"直接给用户看的追问回答\","
-                    "\"key_points\":[\"回答里的关键点，1到4条\"],"
                     "\"learning_path\":[\"理解这个回答的脉络，1到3条\"],"
                     "\"pitfalls\":[\"学习中最可能卡住的问题或误区，1到3条\"],"
-                    "\"search_queries\":[\"适合继续查资料的中文搜索词\",\"带资料意图的精确搜索词\"]"
+                    "\"search_queries\":[\"B站：特征值\",\"维基：投影法\",\"线性代数\"]"
                     "}\n\n"
                     "请根据下面的原文、已有解释和追问作答：\n"
                     "- 先判断追问与原知识点的关系，但关系说明最多两句话。\n"
@@ -249,10 +247,12 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "- 不要重复已有解释里的大段内容。\n"
                     "- answer 不要大量复述原文或已有解释，要围绕追问补底层原理、关键机制、概念联系和必要引申。\n"
                     "- 不要使用 Markdown 大标题或复杂排版；如果用户要求代码，可以给简短代码片段。\n"
-                    "- key_points 由你从回答内容中提炼，不要依赖“关键、要点、误区”等固定词。\n"
                     "- learning_path 要直接给用户分析理解脉络，说明应按什么顺序抓住这个问题。\n"
                     "- pitfalls 要指出学习中最可能卡住的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                    "- search_queries 按本地 AI skill 生成 1 到 3 个“目标：词条”query。\n"
+                    "- search_queries 按本地 AI skill 生成 1 到 3 个 query；每条只允许一个核心词条、一个专名、一个公式名或一个资料页。\n"
+                    "- 不要追加“含义、解释、教程、对比、方向、证明、几何意义”等限定词，不要把多个词条塞进同一条。\n"
+                    "- 可以用入口名、直接 URL 或完整搜索短语；只有确信 URL 是稳定公开资料页时才给直接 URL，不要编造 URL。\n"
+                    "- 给 URL 时冒号前写真实资料名或站点名，不要写“目标”“标题”“链接”“资料”这类占位词。\n"
                     "- answer 正文控制在 550 字以内。\n\n"
                     f"{selected_text}"
                 ),
@@ -274,10 +274,9 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "请返回 JSON，格式如下：\n"
                 "{"
                 "\"answer\":\"直接给用户看的简短解释\","
-                "\"key_points\":[\"关键点，1到4条\"],"
                 "\"learning_path\":[\"理解这段内容的脉络，1到3条\"],"
                 "\"pitfalls\":[\"学习中最可能卡住的问题或误区，1到3条\"],"
-                "\"search_queries\":[\"适合继续查资料的中文搜索词\",\"带资料意图的精确搜索词\"]"
+                "\"search_queries\":[\"B站：特征值\",\"维基：投影法\",\"线性代数\"]"
                 "}\n\n"
                 "请解释下面选中的内容。结构要求：\n"
                 "先用很少的话定位它是什么、为什么重要，不要长篇复述原文。\n"
@@ -286,10 +285,12 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "然后给一个贴近大学课程的例子，最后补一个常见误区或学习提醒。\n"
                 "不要使用 Markdown、标题符号、列表符号、代码围栏。\n"
                 "涉及公式时直接写成可阅读的符号表达，例如 ω²=k/m、T=2π√(m/k)。\n"
-                "key_points 由你从解释内容中提炼，不要依赖固定标记词。\n"
                 "learning_path 要直接给用户分析理解脉络，说明先抓什么、再看什么、最后怎么用。\n"
                 "pitfalls 要指出学习中最可能遇到的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                "search_queries 按本地 AI skill 生成 2 到 3 个“目标：词条”query。\n"
+                "search_queries 按本地 AI skill 生成 1 到 3 个 query；每条只允许一个核心词条、一个专名、一个公式名或一个资料页。"
+                "不要追加“含义、解释、教程、对比、方向、证明、几何意义”等限定词，不要把多个词条塞进同一条。\n"
+                "可以用入口名、直接 URL 或完整搜索短语；只有确信 URL 是稳定公开资料页时才给直接 URL，不要编造 URL。"
+                "给 URL 时冒号前写真实资料名或站点名，不要写“目标”“标题”“链接”“资料”这类占位词。\n"
                 "answer 正文控制在 550 字以内。\n\n"
                 f"选中内容：\n{selected_text}"
             ),
@@ -378,7 +379,6 @@ def _build_missing_key_explanation(
             "配置方式：在插件浮窗中打开 AI 设置，填写你自己的 DeepSeek API Key。"
             "密钥只会保存在本机后端的 data/ai_settings.json，不要写进浏览器扩展代码。"
         ),
-        key_points=["AI 接口框架已就绪", "等待在 AI 设置中配置 API Key", request.mode],
         learning_path=["先配置 API Key", "再选中网页内容点击补基础", "之后可继续追问具体疑惑"],
         pitfalls=["不要把 API Key 写进浏览器扩展代码", "后端未启动或 Key 未配置时不会调用 AI"],
         cached=False,
@@ -403,29 +403,6 @@ def _build_missing_key_scan_response(
     )
 
 
-def _parse_scan_response(content: str) -> dict:
-    data = _parse_json_object(content)
-    summary = str(data.get("summary") or "").strip()
-    terms = data.get("terms", [])
-
-    if _looks_like_raw_json_summary(summary) or not isinstance(terms, list) or not terms:
-        recovered = _recover_scan_payload(content)
-        if recovered:
-            return recovered
-
-    if not summary:
-        recovered_summary = _extract_json_string_field(content, "summary")
-        if recovered_summary:
-            data["summary"] = recovered_summary
-
-    if not isinstance(terms, list) or not terms:
-        recovered_terms = _recover_scan_terms(content)
-        if recovered_terms:
-            data["terms"] = recovered_terms
-
-    return data
-
-
 def _looks_like_raw_json_summary(text: str) -> bool:
     stripped = text.strip()
 
@@ -436,89 +413,6 @@ def _looks_like_raw_json_summary(text: str) -> bool:
         return True
 
     return '"summary"' in stripped or '"terms"' in stripped
-
-
-def _extract_json_string_field(content: str, field: str) -> str:
-    pattern = rf'"{re.escape(field)}"\s*:\s*"((?:[^"\\]|\\.)*)"'
-    match = re.search(pattern, content, re.DOTALL)
-
-    if not match:
-        return ""
-
-    try:
-        return json.loads(f'"{match.group(1)}"')
-    except json.JSONDecodeError:
-        return match.group(1).replace("\\n", "\n").replace('\\"', '"')
-
-
-def _recover_scan_terms(content: str) -> list[dict]:
-    terms: list[dict] = []
-    seen: set[str] = set()
-    matches = list(
-        re.finditer(
-            r'"term"\s*:\s*"((?:[^"\\]|\\.)*)"',
-            content,
-            re.DOTALL,
-        ),
-    )
-
-    for index, match in enumerate(matches):
-        try:
-            term = json.loads(f'"{match.group(1)}"')
-        except json.JSONDecodeError:
-            term = match.group(1)
-
-        key = str(term).strip().lower()
-
-        if not key or key in seen:
-            continue
-
-        seen.add(key)
-        tail_end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
-        tail = content[match.end() : tail_end]
-
-        terms.append(
-            {
-                "term": str(term).strip(),
-                "question": _extract_json_string_field(tail, "question"),
-                "brief": _extract_json_string_field(tail, "brief"),
-                "search_queries": _extract_json_string_list(tail, "search_queries"),
-                "priority": 3,
-            },
-        )
-
-    return terms
-
-
-def _extract_json_string_list(content: str, field: str) -> list[str]:
-    match = re.search(rf'"{re.escape(field)}"\s*:\s*\[(.*?)\]', content, re.DOTALL)
-
-    if not match:
-        return []
-
-    values = re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))
-    result: list[str] = []
-
-    for value in values:
-        try:
-            result.append(json.loads(f'"{value}"'))
-        except json.JSONDecodeError:
-            result.append(value.replace("\\n", "\n").replace('\\"', '"'))
-
-    return result
-
-
-def _recover_scan_payload(content: str) -> dict | None:
-    summary = _extract_json_string_field(content, "summary")
-    terms = _recover_scan_terms(content)
-
-    if summary or terms:
-        return {
-            "summary": summary or "已完成 AI 扫盲词识别。",
-            "terms": terms,
-        }
-
-    return None
 
 
 def _parse_json_object(content: str) -> dict:
@@ -548,9 +442,8 @@ def _parse_json_object(content: str) -> dict:
 def _normalize_explain_response(
     data: dict,
     raw_content: str,
-    fallback_mode: str,
     selected_text: str,
-) -> tuple[str, list[str], list[str], list[str], list[str]]:
+) -> tuple[str, list[str], list[str], list[str]]:
     answer = _clean_reader_text(str(data.get("answer") or ""))
 
     if not answer:
@@ -559,18 +452,14 @@ def _normalize_explain_response(
     if not answer:
         answer = "AI 没有返回解释内容。"
 
-    key_points = _normalize_text_list(data.get("key_points"), limit=4, item_limit=80)
-    if not key_points:
-        key_points = [fallback_mode]
-
     learning_path = _normalize_text_list(data.get("learning_path"), limit=3, item_limit=90)
     pitfalls = _normalize_text_list(data.get("pitfalls"), limit=3, item_limit=90)
 
-    search_queries = _normalize_text_list(data.get("search_queries"), limit=3, item_limit=100)
+    search_queries = _normalize_text_list(data.get("search_queries"), limit=3, item_limit=240)
     if not search_queries:
         search_queries = _build_local_search_queries(selected_text)
 
-    return answer, key_points, learning_path, pitfalls, search_queries
+    return answer, learning_path, pitfalls, search_queries
 
 
 def _normalize_text_list(value: object, *, limit: int, item_limit: int) -> list[str]:
@@ -625,7 +514,7 @@ def _normalize_terms(raw_terms: object, max_terms: int) -> list[StudyTerm]:
                 reason=_clean_reader_text(str(raw.get("reason") or ""))[:100],
                 question=_normalize_question(raw, term),
                 brief=_clean_reader_text(str(raw.get("brief") or ""))[:80],
-                search_queries=[str(query).strip()[:100] for query in search_queries if str(query).strip()][:3],
+                search_queries=[str(query).strip()[:240] for query in search_queries if str(query).strip()][:3],
                 priority=_safe_priority(raw.get("priority")),
             ),
         )
@@ -748,25 +637,6 @@ def _normalize_math_text(text: str) -> str:
     for source, target in replacements:
         result = result.replace(source, target)
 
-    plain_replacements = [
-        ("omega", "ω"),
-        ("Omega", "Ω"),
-        ("alpha", "α"),
-        ("beta", "β"),
-        ("gamma", "γ"),
-        ("delta", "δ"),
-        ("epsilon", "ε"),
-        ("theta", "θ"),
-        ("lambda", "λ"),
-        ("mu", "μ"),
-        ("pi", "π"),
-        ("sigma", "σ"),
-        ("phi", "φ"),
-    ]
-
-    for source, target in plain_replacements:
-        result = re.sub(rf"\b{re.escape(source)}\b", target, result)
-
     superscripts = {
         "0": "⁰",
         "1": "¹",
@@ -804,43 +674,9 @@ def _normalize_math_text(text: str) -> str:
         result = result.replace(f"_{source}", target)
         result = result.replace(f"_{{{source}}}", target)
 
-    result = re.sub(r"([A-Za-zα-ωΑ-Ω0-9()]+)平方", r"\1²", result)
-    result = re.sub(r"([A-Za-zα-ωΑ-Ω0-9()]+)立方", r"\1³", result)
-    result = re.sub(
-        r"([A-Za-zα-ωΑ-Ω0-9().]+)的([0-9+-]+)次方",
-        lambda match: f"{match.group(1)}{_to_superscript(match.group(2))}",
-        result,
-    )
-    result = re.sub(r"([A-Za-zα-ωΑ-Ω0-9().]+)除以([A-Za-zα-ωΑ-Ω0-9().]+)", r"\1/\2", result)
-    result = re.sub(r"([A-Za-zα-ωΑ-Ω0-9().]+)乘以([A-Za-zα-ωΑ-Ω0-9().]+)", r"\1·\2", result)
-    result = result.replace("小于等于", "≤")
-    result = result.replace("大于等于", "≥")
-    result = result.replace("不等于", "≠")
-    result = result.replace("约等于", "≈")
-    result = result.replace("等于", "=")
-    result = re.sub(r"根号\s*([A-Za-zα-ωΑ-Ω0-9()./]+)", r"√(\1)", result)
-
     result = result.replace("\\left", "").replace("\\right", "")
     result = result.replace("{", "").replace("}", "")
     return result
-
-
-def _to_superscript(value: str) -> str:
-    mapping = {
-        "0": "⁰",
-        "1": "¹",
-        "2": "²",
-        "3": "³",
-        "4": "⁴",
-        "5": "⁵",
-        "6": "⁶",
-        "7": "⁷",
-        "8": "⁸",
-        "9": "⁹",
-        "+": "⁺",
-        "-": "⁻",
-    }
-    return "".join(mapping.get(char, char) for char in value)
 
 
 def _extract_followup_question(selected_text: str) -> str:

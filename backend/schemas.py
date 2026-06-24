@@ -15,7 +15,6 @@ class ExplainRequest(BaseModel):
 
 class ExplainResponse(BaseModel):
     answer: str
-    key_points: list[str]
     learning_path: list[str] = Field(default_factory=list)
     pitfalls: list[str] = Field(default_factory=list)
     cached: bool
@@ -81,7 +80,6 @@ class SessionItem(BaseModel):
     page_url: Optional[str] = None
     selected_text: str
     answer: str
-    key_points: list[str]
     learning_path: list[str] = Field(default_factory=list)
     pitfalls: list[str] = Field(default_factory=list)
     search_queries: list[str] = Field(default_factory=list)

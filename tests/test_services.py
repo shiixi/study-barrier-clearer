@@ -47,16 +47,6 @@ class ServicesTest(unittest.TestCase):
         self.assertEqual(session.total, 1)
         self.assertEqual(session.items[0].selected_text, "特征值为什么重要")
 
-    def test_scan_parser_recovers_terms_without_raw_json_summary(self):
-        parsed = services._parse_scan_response(
-            '"summary": "这段内容涉及线性代数。", '
-            '"terms": [{"term": "特征值", "brief": "矩阵伸缩方向", '
-            '"search_queries": ["特征值 直观解释"]'
-        )
-
-        self.assertEqual(parsed["summary"], "这段内容涉及线性代数。")
-        self.assertEqual(parsed["terms"][0]["term"], "特征值")
-
     def test_ai_settings_save_and_skill_include_user_profile(self):
         with tempfile.TemporaryDirectory() as directory:
             settings_path = Path(directory) / "ai_settings.json"

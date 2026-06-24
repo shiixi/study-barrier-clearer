@@ -63,18 +63,20 @@ Finished server process
 当前已完成接口
 接口	方法	作用
 /health	GET	检查后端是否启动
+/explain	POST	解释选中文本里的基础障碍点
+/study/scan-text	POST	识别选区或屏幕文本里的扫盲词
+/session	GET	查看本次学习记录
+/ai/settings	GET/POST	读取或保存本机 AI 设置
 
 暂时没有实现的接口
 接口	方法	计划作用
-/explain	POST	解释选中文本里的基础障碍点
-/session	GET	查看本次学习记录
 /summary	POST	生成本次学习总结
 
 ## POST /explain 调试
 
 `POST /explain` 用于接收一段选中文本，并返回解释结果。
 
-当前阶段它还是 mock 实现：后端不会真正调用 AI，只会返回一段固定格式的模拟解释。这样做是为了先验证请求和响应格式是否正确。
+当前阶段它会在配置 DeepSeek API Key 后调用 AI；未配置 key 时返回本地占位提示，方便先验证扩展、后端和记录链路。
 
 ## /explain 请求示例
 
@@ -109,8 +111,10 @@ Invoke-RestMethod `
 如果请求成功，应该返回包含这些字段的结果：
 字段	含义
 answer	后端返回的解释文本
-key_points	关键点列表
-cached	是否命中缓存，当前 mock 阶段固定为 false
+learning_path	AI 给出的理解脉络
+pitfalls	AI 给出的常见卡点或误区
+search_queries	AI 给出的继续查资料建议
+cached	是否命中缓存，当前通常为 false
 
 测试缺少 selected_text 的错误情况
 selected_text 是必填字段。如果请求体里没有它，FastAPI 会返回校验错误。
@@ -167,3 +171,6 @@ FastAPI /docs 页面没有及时显示新接口
 方法	路径
 GET	/health
 POST	/explain
+POST	/study/scan-text
+GET	/session
+GET/POST	/ai/settings

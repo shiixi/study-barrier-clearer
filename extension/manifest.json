@@ -36,7 +36,10 @@
     {
       "resources": [
         "pdf/viewer.html",
-        "vendor/pdfjs/*"
+        "vendor/pdfjs/*.mjs",
+        "vendor/pdfjs/cmaps/*",
+        "vendor/pdfjs/wasm/*",
+        "vendor/pdfjs/iccs/*"
       ],
       "matches": [
         "<all_urls>"

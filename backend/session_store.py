@@ -16,7 +16,6 @@ def add_session_item(
         page_url=request.page_url,
         selected_text=request.selected_text.strip(),
         answer=response.answer,
-        key_points=response.key_points,
         learning_path=response.learning_path,
         pitfalls=response.pitfalls,
         search_queries=response.search_queries,

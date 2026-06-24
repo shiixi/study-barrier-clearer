@@ -10,7 +10,6 @@ const AI_ONE_CLICK_CONTEXT_LIMIT = 2800;
 const AI_FOLLOWUP_SOURCE_LIMIT = 650;
 const AI_FOLLOWUP_ANSWER_LIMIT = 700;
 const AI_FOLLOWUP_QUESTION_LIMIT = 400;
-const AI_RELATED_SESSION_LIMIT = 2;
 const VIEWPORT_EXPAND_RATIO = 0.35;
 const LOCKED_SELECTION_VIEWS = new Set([
   "ai-settings",
@@ -590,72 +589,17 @@ function renderPendingSourceLink(result, selectedText) {
 }
 
 function buildExplanationReaderText(data) {
-  const parts = [];
-  const seen = new Set();
-  const addPart = (text) => {
-    const readerText = toReaderText(text);
-    const key = readerText.replace(/\s+/g, "");
-
-    if (!readerText || seen.has(key)) {
-      return;
-    }
-
-    seen.add(key);
-    parts.push(readerText);
-  };
-
   const answer = toReaderText(data?.answer || "");
 
   if (answer) {
     return answer;
   }
 
-  for (const point of Array.isArray(data?.key_points) ? data.key_points : []) {
-    addPart(point);
-  }
-
-  return parts.join("\n");
+  return "";
 }
 
 function compactAiText(text, limit) {
   return limitText(toReadableSearchText(text || ""), limit);
-}
-
-function buildRelatedSessionContext(explanationData) {
-  const currentId = getExplanationSessionId(explanationData);
-  const currentUrl = explanationData?.page_url || "";
-  const currentQueries = new Set(
-    (Array.isArray(explanationData?.search_queries) ? explanationData.search_queries : [])
-      .map((query) => toReadableSearchText(query).toLowerCase())
-      .filter(Boolean),
-  );
-  const related = [];
-
-  for (const item of sessionObjectsById.values()) {
-    if (getExplanationSessionId(item) === currentId) {
-      continue;
-    }
-
-    const samePage = currentUrl && item?.page_url === currentUrl;
-    const sharedQuery = (Array.isArray(item?.search_queries) ? item.search_queries : [])
-      .some((query) => currentQueries.has(toReadableSearchText(query).toLowerCase()));
-
-    if (!samePage && !sharedQuery) {
-      continue;
-    }
-
-    const answer = compactAiText(buildExplanationReaderText(item), 120);
-
-    if (answer) {
-      related.push(`- ${answer}`);
-    }
-
-    if (related.length >= AI_RELATED_SESSION_LIMIT) {
-      break;
-    }
-  }
-
-  return related.join("\n");
 }
 
 function renderLearningAnalysis(container, data) {
@@ -781,16 +725,12 @@ function sendFollowupQuestion(question, explanationData, messages, input, sendBu
     toReadableSearchText(explanationData?.source || "") ||
     contextText.trim();
   const priorAnswer = buildExplanationReaderText(explanationData);
-  const relatedContext = buildRelatedSessionContext(explanationData);
   const payloadText = [
     "原文：",
     compactAiText(originalText, AI_FOLLOWUP_SOURCE_LIMIT) || "当前没有可用原文。",
     "",
     "已有解释：",
     compactAiText(priorAnswer, AI_FOLLOWUP_ANSWER_LIMIT) || "暂无。",
-    "",
-    "本次相关记录：",
-    relatedContext || "暂无。",
     "",
     "用户追问：",
     compactAiText(question, AI_FOLLOWUP_QUESTION_LIMIT),
@@ -2074,7 +2014,7 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
 
   const legend = document.createElement("p");
   legend.className = "sbc-link-legend";
-  legend.textContent = "蓝色为国内常用入口；橙色为国外资料（GitHub、维基等），访问可能不稳定。";
+  legend.textContent = "蓝色为国内常用入口；橙色为外部资料入口，访问可能不稳定。";
   exactLinks.appendChild(legend);
 
   const fullText = document.createElement("textarea");
@@ -2124,7 +2064,7 @@ function renderStudyQueryLinksSection(result, searchQueries, options = {}) {
 
   const legend = document.createElement("p");
   legend.className = "sbc-link-legend";
-  legend.textContent = "蓝色为国内常用入口；橙色为国外资料（GitHub、维基等），访问可能不稳定。";
+  legend.textContent = "蓝色为国内常用入口；橙色为外部资料入口，访问可能不稳定。";
   exactLinks.appendChild(legend);
 
   const links = document.createElement("div");
@@ -2332,36 +2272,6 @@ function normalizeMathDisplay(text) {
   for (const [source, target] of replacements) {
     result = result.split(source).join(target);
   }
-
-  for (const [source, target] of [
-    ["omega", "ω"],
-    ["Omega", "Ω"],
-    ["alpha", "α"],
-    ["beta", "β"],
-    ["gamma", "γ"],
-    ["delta", "δ"],
-    ["epsilon", "ε"],
-    ["theta", "θ"],
-    ["lambda", "λ"],
-    ["mu", "μ"],
-    ["pi", "π"],
-    ["sigma", "σ"],
-    ["phi", "φ"],
-  ]) {
-    result = result.replace(new RegExp(`\\b${source}\\b`, "g"), target);
-  }
-
-  result = result.replace(/([A-Za-zα-ωΑ-Ω0-9()]+)平方/g, "$1²");
-  result = result.replace(/([A-Za-zα-ωΑ-Ω0-9()]+)立方/g, "$1³");
-  result = result.replace(/([A-Za-zα-ωΑ-Ω0-9().]+)的([0-9+-]+)次方/g, (_, base, power) => `${base}${toSuperscript(power)}`);
-  result = result.replace(/([A-Za-zα-ωΑ-Ω0-9().]+)除以([A-Za-zα-ωΑ-Ω0-9().]+)/g, "$1/$2");
-  result = result.replace(/([A-Za-zα-ωΑ-Ω0-9().]+)乘以([A-Za-zα-ωΑ-Ω0-9().]+)/g, "$1·$2");
-  result = result.replace(/小于等于/g, "≤");
-  result = result.replace(/大于等于/g, "≥");
-  result = result.replace(/不等于/g, "≠");
-  result = result.replace(/约等于/g, "≈");
-  result = result.replace(/等于/g, "=");
-  result = result.replace(/根号\s*([A-Za-zα-ωΑ-Ω0-9()./]+)/g, "√($1)");
 
   return result;
 }

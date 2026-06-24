@@ -2,20 +2,17 @@
   const TARGETS = {
     "b站": { label: "B站", className: "sbc-link-domestic", direct: "bilibili" },
     bilibili: { label: "B站", className: "sbc-link-domestic", direct: "bilibili" },
-    github: { label: "GitHub", className: "sbc-link-limited", site: "github.com" },
+    "百科": { label: "百科", className: "sbc-link-domestic", direct: "baike" },
+    "百度百科": { label: "百科", className: "sbc-link-domestic", direct: "baike" },
     "官方文档": { label: "官方文档", className: "sbc-link-limited", queryPrefix: "官方文档" },
-    mdn: { label: "MDN", className: "sbc-link-limited", site: "developer.mozilla.org" },
-    stackoverflow: { label: "Stack Overflow", className: "sbc-link-limited", site: "stackoverflow.com" },
-    "stack overflow": { label: "Stack Overflow", className: "sbc-link-limited", site: "stackoverflow.com" },
     "词典": { label: "词典", className: "sbc-link-limited", site: "wiktionary.org" },
     wiktionary: { label: "词典", className: "sbc-link-limited", site: "wiktionary.org" },
     "维基": { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
     "维基百科": { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
     wikipedia: { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
-    "论文": { label: "论文", className: "sbc-link-limited", queryPrefix: "论文" },
-    "例题": { label: "例题", className: "sbc-link-domestic", queryPrefix: "例题" },
     "查出处": { label: "查出处", className: "sbc-link-domestic", direct: "source" },
   };
+  const TARGET_NAMES = Object.keys(TARGETS).sort((left, right) => right.length - left.length);
 
   function buildStudyLinksForQueries(searchQueries, options = {}) {
     const parsedQueries = dedupeQueries(searchQueries).map(parseSearchQuery);
@@ -27,7 +24,11 @@
         break;
       }
 
-      links.push(buildTargetLink(resolveTarget(parsed.target), parsed.query));
+      if (parsed.url) {
+        links.push(buildDirectStudyLink(parsed.label, parsed.url));
+      } else {
+        links.push(buildTargetLink(resolveTarget(parsed.target), parsed.query));
+      }
     }
 
     const primaryQuery = parsedQueries[0]?.query;
@@ -48,25 +49,149 @@
 
     return dedupeLinks([
       buildBingLink("Bing", query),
-      buildGoogleLink(query),
       buildSourceLink(query, `"${query}"`),
-      buildBingSiteLink("维基百科", "wikipedia.org", query),
-      buildBilibiliLink(query),
     ]);
   }
 
   function parseSearchQuery(rawQuery) {
-    const query = String(rawQuery || "").trim();
+    let query = String(rawQuery || "").trim();
+    const directLink = parseDirectSearchLink(query);
+
+    if (directLink) {
+      return directLink;
+    }
+
+    query = unwrapLiteralTarget(query);
+
+    const unwrappedDirectLink = parseDirectSearchLink(query);
+
+    if (unwrappedDirectLink) {
+      return unwrappedDirectLink;
+    }
+
     const match = query.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
 
     if (!match || !resolveTarget(match[1].trim().toLowerCase())) {
-      return { target: "", query };
+      const leadingTarget = parseLeadingTarget(query);
+
+      if (leadingTarget) {
+        return leadingTarget;
+      }
+
+      return { target: "", query: normalizeSingleSearchTerm(query) };
     }
 
     return {
       target: match[1].trim().toLowerCase(),
-      query: match[2].trim(),
+      query: normalizeSingleSearchTerm(match[2].trim()),
     };
+  }
+
+  function unwrapLiteralTarget(query) {
+    const match = query.match(/^目标\s*[:：]\s*(.+)$/i);
+
+    if (!match) {
+      return query;
+    }
+
+    const value = match[1].trim();
+    const nestedTarget = value.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
+
+    if (nestedTarget && resolveTarget(nestedTarget[1].trim().toLowerCase())) {
+      return `${nestedTarget[1].trim()}：${nestedTarget[2].trim()}`;
+    }
+
+    const leadingTarget = parseLeadingTarget(value);
+
+    if (leadingTarget) {
+      return `${leadingTarget.target}：${leadingTarget.query}`;
+    }
+
+    return value;
+  }
+
+  function parseLeadingTarget(query) {
+    const lowered = query.toLowerCase();
+
+    for (const targetName of TARGET_NAMES) {
+      if (!lowered.startsWith(targetName.toLowerCase())) {
+        continue;
+      }
+
+      const tail = query.slice(targetName.length);
+
+      if (!/^[:：\s]+/.test(tail)) {
+        continue;
+      }
+
+      const queryText = normalizeSingleSearchTerm(tail.replace(/^[:：\s]+/, "").trim());
+
+      if (queryText) {
+        return { target: targetName, query: queryText };
+      }
+    }
+
+    return null;
+  }
+
+  function parseDirectSearchLink(query) {
+    const match = query.match(/https?:\/\/[^\s<>"']+/i);
+
+    if (!match) {
+      return null;
+    }
+
+    const url = cleanDirectUrl(match[0]);
+
+    if (!isSafeHttpUrl(url)) {
+      return null;
+    }
+
+    const label = query.slice(0, match.index).replace(/[|:：\-\s]+$/, "").trim();
+    const displayLabel = isPlaceholderDirectLabel(label) ? getDirectUrlLabel(url) : label;
+
+    return {
+      target: "",
+      query: displayLabel || url,
+      label: displayLabel || getUrlHost(url),
+      url,
+    };
+  }
+
+  function normalizeSingleSearchTerm(query) {
+    let term = String(query || "").trim();
+
+    if (!term) {
+      return "";
+    }
+
+    term = term
+      .split(/[，,；;、|]+/)[0]
+      .replace(/\s+(?:和|与|及|以及)\s+.*$/, "")
+      .replace(/\s+(?:对比|比较|区别|差异|联系|关系)\b.*$/, "")
+      .trim();
+
+    const parts = term.split(/\s+/).filter(Boolean);
+
+    if (parts.length <= 1) {
+      return term;
+    }
+
+    if (/[\u4e00-\u9fff]/.test(parts[0])) {
+      return parts[0];
+    }
+
+    const asciiParts = [];
+
+    for (const part of parts) {
+      if (/[\u4e00-\u9fff]/.test(part)) {
+        break;
+      }
+
+      asciiParts.push(part);
+    }
+
+    return asciiParts.slice(0, 2).join(" ") || parts[0];
   }
 
   function resolveTarget(rawTarget) {
@@ -80,6 +205,10 @@
 
     if (target.direct === "bilibili") {
       return buildBilibiliLink(term);
+    }
+
+    if (target.direct === "baike") {
+      return buildBaiduBaikeLink(term);
     }
 
     if (target.direct === "source") {
@@ -121,20 +250,20 @@
     );
   }
 
-  function buildGoogleLink(query) {
-    return buildStudyLink(
-      "Google",
-      query,
-      `https://www.google.com/search?q=${encodeURIComponent(query)}`,
-      "sbc-link-limited",
-    );
-  }
-
   function buildBilibiliLink(query) {
     return buildStudyLink(
       "B站",
       query,
       `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`,
+      "sbc-link-domestic",
+    );
+  }
+
+  function buildBaiduBaikeLink(query) {
+    return buildStudyLink(
+      "百科",
+      query,
+      `https://baike.baidu.com/search/word?word=${encodeURIComponent(query)}`,
       "sbc-link-domestic",
     );
   }
@@ -158,6 +287,75 @@
       className,
       url,
     };
+  }
+
+  function buildDirectStudyLink(label, url) {
+    const displayLabel = String(
+      isPlaceholderDirectLabel(label) ? getDirectUrlLabel(url) : label || getDirectUrlLabel(url) || "打开资料",
+    ).trim();
+
+    return {
+      site: displayLabel,
+      query: "",
+      label: displayLabel,
+      className: getDirectLinkClassName(url),
+      url,
+    };
+  }
+
+  function cleanDirectUrl(url) {
+    return String(url || "").replace(/[，。；;、)）]+$/, "");
+  }
+
+  function isSafeHttpUrl(url) {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  function getUrlHost(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  }
+
+  function getDirectLinkClassName(url) {
+    const host = getUrlHost(url);
+
+    return /(^|\.)((bilibili|baidu|bing|zhihu|csdn|cnki|douban|qq|163)\.com|gov\.cn|edu\.cn)$/.test(host)
+      ? "sbc-link-domestic"
+      : "sbc-link-limited";
+  }
+
+  function isPlaceholderDirectLabel(label) {
+    return /^(标题|链接|资料|资料名|站点名|真实站点名|网址|url)$/i.test(String(label || "").trim());
+  }
+
+  function getDirectUrlLabel(url) {
+    const host = getUrlHost(url);
+
+    if (/wikipedia\.org$/.test(host)) {
+      return "维基百科";
+    }
+
+    if (/baike\.baidu\.com$/.test(host)) {
+      return "百度百科";
+    }
+
+    if (/bilibili\.com$/.test(host)) {
+      return "B站";
+    }
+
+    if (/gov\.cn$/.test(host)) {
+      return "中国政府网";
+    }
+
+    return host;
   }
 
   function formatStudyLinkLabel(site, query) {

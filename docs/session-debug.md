@@ -34,9 +34,12 @@ read current session records
       "page_title": "linear algebra notes",
       "page_url": "https://example.com/linear-algebra",
       "selected_text": "Matrix multiplication can be viewed as composition of linear transformations.",
-      "answer": "This is a mock explanation...",
-      "key_points": ["mock explanation", "API test", "basic explanation"],
-      "mode": "basic explanation"
+      "answer": "This is an explanation...",
+      "learning_path": ["first identify the objects", "then connect them to composition"],
+      "pitfalls": ["do not treat multiplication as only number arithmetic"],
+      "search_queries": ["linear transformation composition matrix multiplication"],
+      "mode": "basic explanation",
+      "followups": []
     }
   ],
   "total": 1
@@ -108,13 +111,19 @@ Expected:
       "page_title": "linear algebra notes",
       "page_url": "https://example.com/linear-algebra",
       "selected_text": "Matrix multiplication can be viewed as composition of linear transformations.",
-      "answer": "This is a mock explanation...",
-      "key_points": [
-        "mock explanation",
-        "API test",
-        "basic explanation"
+      "answer": "This is an explanation...",
+      "learning_path": [
+        "first identify the objects",
+        "then connect them to composition"
       ],
-      "mode": "basic explanation"
+      "pitfalls": [
+        "do not treat multiplication as only number arithmetic"
+      ],
+      "search_queries": [
+        "linear transformation composition matrix multiplication"
+      ],
+      "mode": "basic explanation",
+      "followups": []
     }
   ],
   "total": 1
