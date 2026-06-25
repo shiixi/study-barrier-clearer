@@ -25,6 +25,11 @@ from session_store import add_followup_item, add_session_item, has_session_item
 EXPLAIN_MAX_TOKENS = 900
 SCAN_MAX_TOKENS = 800
 PARSE_ERROR_SUMMARY = "AI 返回格式暂时无法解析，请减少识别范围后重试。"
+SEARCH_TARGET_PROMPT = (
+    "search_queries 只能使用这些入口：百度、谷歌、知乎、B站、GitHub、剑桥词典、维基百科、"
+    "3Blue1Brown、学术论文、官方文档、Stack Overflow、Bing；写成“入口：核心词条”。"
+    "每条只能有一个核心词条，不要加第二个词或解释性限定。"
+)
 
 
 def generate_explanation(request: ExplainRequest) -> ExplainResponse:
@@ -135,7 +140,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "宁可返回空，也不要牵强联想或补充文本之外的相关词。"
                 "不要用规则凑数量，不要挑“概念、定理、算法、公式”这类过泛词。"
                 "优先选择文本中真实出现的学科术语、专有名词、模型名、方法名、符号表达式、核心概念。"
-                "同时由你判断每个词适合查什么资料，前端不会再用关键词规则区分学科。"
+                f"同时由你判断每个词适合查什么资料；{SEARCH_TARGET_PROMPT}"
                 "每个词给用户看的文案必须像一句简短询问，不暴露推理过程。"
                 "返回必须是严格 JSON，不要使用 Markdown。"
             ),
@@ -166,7 +171,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "- 不得根据页面标题或页面地址所属学科去补充该文本没有的概念。\n"
                 "- 若文本是残缺词组、虚词、连接片段、孤立助词/标点，或没有完整独立概念，terms 返回空数组。\n"
                 "- 宁缺毋滥；残缺词组、虚词、连接片段必须返回空 terms。\n"
-                "- search_queries 按本地 AI skill 生成，宁少勿滥。\n"
+                f"- search_queries 按本地 AI skill 生成，宁少勿滥；{SEARCH_TARGET_PROMPT}\n"
                 "- question 用“需要了解……”句式；brief 不超过 45 字。\n\n"
                 f"待识别文本：\n{source_text}"
             ),
@@ -208,10 +213,15 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
         "不要只给定义和结论，要补足为什么会这样、它解决什么问题、学习时应把它挂到哪条知识线上。"
         "内容可以比极简回答更饱满，但不要堆砌无关背景。"
     )
+    reasoning_guard_prompt = (
+        "涉及计算、推导或证明时，先在内部核对已知条件、变量范围、约束、目标结论和关键步骤；"
+        "不确定或信息不足时只讲可靠方法和检查点，不要硬给结论。"
+    )
     system_prompt = _with_ai_skill(
         "你是一个面向中国大学生的实时辅学助手。回答必须用中文，"
         "目标是快速补基础，不写空泛鼓励，不扩展到无关内容。"
         f"{explanation_style_prompt}"
+        f"{reasoning_guard_prompt}"
         "answer 字段必须是普通可读文字，不要使用 Markdown 标记。"
         "数学、物理、工程、统计和编程语境中的公式、变量、单位、上下标、希腊字母、运算符和代码表达式，"
         "必须尽量保留标准符号和原始写法，例如用 ω、Ω、π、θ、λ、k/m、x²、a_i、f=ω/(2π)、O(n log n)、arr[i]，"
@@ -232,7 +242,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "如果追问和原知识点相关，只用一两句话说明关系，然后直接回答追问。"
                     "如果关系不大，先简短说明“这和上文关系不大，可以单独看”，然后认真讲解新问题。"
                     "如果用户要求写代码、举例、换一种讲法或继续展开，都视为有效追问。"
-                    "由你判断追问适合继续查什么资料，代码不会再用固定关键词生成搜索建议。"
+                    f"由你判断追问适合继续查什么资料；{SEARCH_TARGET_PROMPT}"
                     "不要用大半篇幅重讲原知识点。"
                 ),
             },
@@ -261,7 +271,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "- 不要使用 Markdown 大标题或复杂排版；如果用户要求代码，可以给简短代码片段。\n"
                     "- learning_path 要直接给用户分析理解脉络，说明应按什么顺序抓住这个问题。\n"
                     "- pitfalls 要指出学习中最可能卡住的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                    "- search_queries 按本地 AI skill 生成，宁少勿滥。\n"
+                    f"- search_queries 按本地 AI skill 生成，宁少勿滥；{SEARCH_TARGET_PROMPT}\n"
                     "- answer 正文控制在 550 字以内。\n\n"
                     f"{selected_text}"
                 ),
@@ -296,7 +306,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "涉及公式时直接写成可阅读的符号表达，例如 ω²=k/m、T=2π√(m/k)。\n"
                 "learning_path 要直接给用户分析理解脉络，说明先抓什么、再看什么、最后怎么用。\n"
                 "pitfalls 要指出学习中最可能遇到的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                "search_queries 按本地 AI skill 生成，宁少勿滥。\n"
+                f"search_queries 按本地 AI skill 生成，宁少勿滥；{SEARCH_TARGET_PROMPT}\n"
                 "answer 正文控制在 550 字以内。\n\n"
                 f"选中内容：\n{selected_text}"
             ),
@@ -461,7 +471,7 @@ def _normalize_explain_response(
     learning_path = _normalize_text_list(data.get("learning_path"), limit=3, item_limit=90)
     pitfalls = _normalize_text_list(data.get("pitfalls"), limit=3, item_limit=90)
 
-    search_queries = _normalize_text_list(data.get("search_queries"), limit=3, item_limit=240)
+    search_queries = _normalize_text_list(data.get("search_queries"), limit=5, item_limit=240)
     if not search_queries:
         search_queries = _build_local_search_queries(selected_text)
 
@@ -520,7 +530,7 @@ def _normalize_terms(raw_terms: object, max_terms: int) -> list[StudyTerm]:
                 reason=_clean_reader_text(str(raw.get("reason") or ""))[:100],
                 question=_normalize_question(raw, term),
                 brief=_clean_reader_text(str(raw.get("brief") or ""))[:80],
-                search_queries=[str(query).strip()[:240] for query in search_queries if str(query).strip()][:3],
+                search_queries=[str(query).strip()[:240] for query in search_queries if str(query).strip()][:5],
                 priority=_safe_priority(raw.get("priority")),
             ),
         )

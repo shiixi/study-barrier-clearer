@@ -1,141 +1,175 @@
 (function initStudyLinks(global) {
-  const TARGETS = {
-    "b站": { label: "B站", className: "sbc-link-domestic", direct: "bilibili" },
-    bilibili: { label: "B站", className: "sbc-link-domestic", direct: "bilibili" },
-    "百科": { label: "百科", className: "sbc-link-domestic", direct: "baike" },
-    "百度百科": { label: "百科", className: "sbc-link-domestic", direct: "baike" },
-    "官方文档": { label: "官方文档", className: "sbc-link-limited", queryPrefix: "官方文档" },
-    "词典": { label: "词典", className: "sbc-link-limited", site: "wiktionary.org" },
-    wiktionary: { label: "词典", className: "sbc-link-limited", site: "wiktionary.org" },
-    "维基": { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
-    "维基百科": { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
-    wikipedia: { label: "维基百科", className: "sbc-link-limited", site: "wikipedia.org" },
-    "查出处": { label: "查出处", className: "sbc-link-domestic", direct: "source" },
+  const SEARCH_TARGETS = {
+    bing: {
+      label: "Bing",
+      aliases: ["bing", "必应"],
+      className: "sbc-link-domestic",
+      url: (query) => `https://www.bing.com/search?q=${encodeURIComponent(query)}`,
+    },
+    baidu: {
+      label: "百度",
+      aliases: ["百度"],
+      className: "sbc-link-domestic",
+      url: (query) => `https://www.baidu.com/s?wd=${encodeURIComponent(query)}`,
+    },
+    google: {
+      label: "谷歌",
+      aliases: ["google", "谷歌"],
+      className: "sbc-link-limited",
+      url: (query) => `https://www.google.com/search?q=${encodeURIComponent(query)}`,
+    },
+    zhihu: {
+      label: "知乎",
+      aliases: ["知乎"],
+      className: "sbc-link-domestic",
+      url: (query) => `https://www.zhihu.com/search?type=content&q=${encodeURIComponent(query)}`,
+    },
+    bilibili: {
+      label: "B站",
+      aliases: ["b站", "bilibili", "哔哩哔哩"],
+      className: "sbc-link-domestic",
+      url: (query) => `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`,
+    },
+    github: {
+      label: "GitHub",
+      aliases: ["github"],
+      className: "sbc-link-limited",
+      url: (query) => `https://github.com/search?q=${encodeURIComponent(query)}`,
+    },
+    cambridge: {
+      label: "剑桥词典",
+      aliases: ["剑桥词典", "cambridge", "cambridge dictionary"],
+      className: "sbc-link-limited",
+      url: (query) => `https://dictionary.cambridge.org/search/english/direct/?q=${encodeURIComponent(query)}`,
+    },
+    wikipedia: {
+      label: "维基百科",
+      aliases: ["维基百科", "维基", "wikipedia"],
+      className: "sbc-link-limited",
+      url: (query) => `https://zh.wikipedia.org/w/index.php?search=${encodeURIComponent(query)}`,
+    },
+    three_blue_one_brown: {
+      label: "3Blue1Brown",
+      aliases: ["3blue1brown", "3b1b", "3bluebrown"],
+      className: "sbc-link-domestic",
+      url: (query) => `https://search.bilibili.com/all?keyword=${encodeURIComponent(`3Blue1Brown ${query}`)}`,
+    },
+    papers: {
+      label: "学术论文",
+      aliases: ["学术论文", "论文", "相关学术论文", "google scholar", "谷歌学术"],
+      className: "sbc-link-domestic",
+      url: (query) => `https://xueshu.baidu.com/s?wd=${encodeURIComponent(query)}`,
+    },
+    official_docs: {
+      label: "官方文档",
+      aliases: ["官方文档", "官方资料", "官方"],
+      className: "sbc-link-limited",
+      url: (query) => `https://www.google.com/search?q=${encodeURIComponent(`${query} 官方文档 official documentation`)}`,
+    },
+    stackoverflow: {
+      label: "Stack Overflow",
+      aliases: ["stackoverflow", "stack overflow"],
+      className: "sbc-link-limited",
+      url: (query) => `https://stackoverflow.com/search?q=${encodeURIComponent(query)}`,
+    },
   };
-  const TARGET_NAMES = Object.keys(TARGETS).sort((left, right) => right.length - left.length);
+
+  const TARGET_ALIASES = buildTargetAliasMap(SEARCH_TARGETS);
 
   function buildStudyLinksForQueries(searchQueries, options = {}) {
+    const maxLinks = options.maxLinks ?? 5;
     const parsedQueries = dedupeQueries(searchQueries).map(parseSearchQuery);
-    const links = [];
-    const maxLinks = options.maxLinks ?? 3;
-
-    for (const parsed of parsedQueries) {
-      if (links.length >= maxLinks) {
-        break;
-      }
-
-      if (parsed.url) {
-        links.push(buildDirectStudyLink(parsed.label, parsed.url));
-      } else {
-        links.push(buildTargetLink(resolveTarget(parsed.target), parsed.query));
-      }
-    }
-
-    const primaryQuery = parsedQueries[0]?.query;
-
-    if (links.length === 0 && primaryQuery) {
-      links.push(buildBingLink("Bing", primaryQuery), buildBilibiliLink(primaryQuery));
-    }
+    const links = parsedQueries.map(buildTargetLink);
 
     return dedupeLinks(links).slice(0, maxLinks);
   }
 
   function buildExactStudyLinks(text) {
-    const query = String(text || "").trim();
+    const query = normalizeSearchTerm(text);
 
     if (!query) {
       return [];
     }
 
     return dedupeLinks([
-      buildBingLink("Bing", query),
+      buildTargetLink({ target: "bing", query }),
       buildSourceLink(query, `"${query}"`),
     ]);
   }
 
   function parseSearchQuery(rawQuery) {
-    let query = String(rawQuery || "").trim();
-    const directLink = parseDirectSearchLink(query);
+    const text = normalizeQuery(rawQuery);
+
+    if (!text) {
+      return null;
+    }
+
+    const directLink = parseDirectSearchLink(text);
 
     if (directLink) {
       return directLink;
     }
 
-    query = unwrapLiteralTarget(query);
+    const colonTarget = parseColonTarget(text);
 
-    const unwrappedDirectLink = parseDirectSearchLink(query);
-
-    if (unwrappedDirectLink) {
-      return unwrappedDirectLink;
+    if (colonTarget) {
+      return colonTarget;
     }
 
-    const match = query.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
-
-    if (!match || !resolveTarget(match[1].trim().toLowerCase())) {
-      const leadingTarget = parseLeadingTarget(query);
-
-      if (leadingTarget) {
-        return leadingTarget;
-      }
-
-      return { target: "", query: normalizeSingleSearchTerm(query) };
-    }
-
-    return {
-      target: match[1].trim().toLowerCase(),
-      query: normalizeSingleSearchTerm(match[2].trim()),
-    };
-  }
-
-  function unwrapLiteralTarget(query) {
-    const match = query.match(/^目标\s*[:：]\s*(.+)$/i);
-
-    if (!match) {
-      return query;
-    }
-
-    const value = match[1].trim();
-    const nestedTarget = value.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
-
-    if (nestedTarget && resolveTarget(nestedTarget[1].trim().toLowerCase())) {
-      return `${nestedTarget[1].trim()}：${nestedTarget[2].trim()}`;
-    }
-
-    const leadingTarget = parseLeadingTarget(value);
+    const leadingTarget = parseLeadingTarget(text);
 
     if (leadingTarget) {
-      return `${leadingTarget.target}：${leadingTarget.query}`;
+      return leadingTarget;
     }
 
-    return value;
+    return { target: "bing", query: text };
   }
 
-  function parseLeadingTarget(query) {
-    const lowered = query.toLowerCase();
+  function parseColonTarget(text) {
+    const match = text.match(/^([^:：]{1,32})[:：]\s*(.+)$/);
 
-    for (const targetName of TARGET_NAMES) {
-      if (!lowered.startsWith(targetName.toLowerCase())) {
+    if (!match) {
+      return null;
+    }
+
+    const target = resolveTarget(match[1]);
+    const query = normalizeSearchTerm(match[2]);
+
+    if (!target || !query) {
+      return null;
+    }
+
+    return { target, query };
+  }
+
+  function parseLeadingTarget(text) {
+    for (const [alias, target] of TARGET_ALIASES) {
+      if (!startsWithTargetAlias(text, alias)) {
         continue;
       }
 
-      const tail = query.slice(targetName.length);
+      const query = normalizeSearchTerm(text.slice(alias.length).replace(/^[:：\s]+/, ""));
 
-      if (!/^[:：\s]+/.test(tail)) {
-        continue;
-      }
-
-      const queryText = normalizeSingleSearchTerm(tail.replace(/^[:：\s]+/, "").trim());
-
-      if (queryText) {
-        return { target: targetName, query: queryText };
+      if (query) {
+        return { target, query };
       }
     }
 
     return null;
   }
 
-  function parseDirectSearchLink(query) {
-    const match = query.match(/https?:\/\/[^\s<>"']+/i);
+  function startsWithTargetAlias(text, alias) {
+    const lowered = text.toLowerCase();
+
+    if (!lowered.startsWith(alias)) {
+      return false;
+    }
+
+    return lowered.length === alias.length || /^[:：\s]/.test(lowered.slice(alias.length, alias.length + 1));
+  }
+
+  function parseDirectSearchLink(text) {
+    const match = text.match(/https?:\/\/[^\s<>"']+/i);
 
     if (!match) {
       return null;
@@ -147,142 +181,47 @@
       return null;
     }
 
-    const label = query.slice(0, match.index).replace(/[|:：\-\s]+$/, "").trim();
-    const displayLabel = isPlaceholderDirectLabel(label) ? getDirectUrlLabel(url) : label;
+    const rawLabel = text.slice(0, match.index).replace(/[|:：\-\s]+$/, "").trim();
+    const label = isPlaceholderDirectLabel(rawLabel) ? getDirectUrlLabel(url) : rawLabel || getDirectUrlLabel(url);
 
-    return {
-      target: "",
-      query: displayLabel || url,
-      label: displayLabel || getUrlHost(url),
-      url,
-    };
+    return { url, label, query: label || url };
   }
 
-  function normalizeSingleSearchTerm(query) {
-    let term = String(query || "").trim();
-
-    if (!term) {
-      return "";
+  function buildTargetLink(parsed) {
+    if (!parsed) {
+      return null;
     }
 
-    term = term
-      .split(/[，,；;、|]+/)[0]
-      .replace(/\s+(?:和|与|及|以及)\s+.*$/, "")
-      .replace(/\s+(?:对比|比较|区别|差异|联系|关系)\b.*$/, "")
-      .trim();
-
-    const parts = term.split(/\s+/).filter(Boolean);
-
-    if (parts.length <= 1) {
-      return term;
+    if (parsed.url) {
+      return buildDirectStudyLink(parsed.label, parsed.url);
     }
 
-    if (/[\u4e00-\u9fff]/.test(parts[0])) {
-      return parts[0];
+    const target = SEARCH_TARGETS[parsed.target] || SEARCH_TARGETS.bing;
+    const query = normalizeSearchTerm(parsed.query);
+
+    if (!query) {
+      return null;
     }
 
-    const asciiParts = [];
-
-    for (const part of parts) {
-      if (/[\u4e00-\u9fff]/.test(part)) {
-        break;
-      }
-
-      asciiParts.push(part);
-    }
-
-    return asciiParts.slice(0, 2).join(" ") || parts[0];
-  }
-
-  function resolveTarget(rawTarget) {
-    return TARGETS[String(rawTarget || "").toLowerCase()] || null;
-  }
-
-  function buildTargetLink(target, term) {
-    if (!target) {
-      return buildBingLink("Bing", term);
-    }
-
-    if (target.direct === "bilibili") {
-      return buildBilibiliLink(term);
-    }
-
-    if (target.direct === "baike") {
-      return buildBaiduBaikeLink(term);
-    }
-
-    if (target.direct === "source") {
-      return buildSourceLink(term);
-    }
-
-    if (target.site) {
-      return buildBingSiteLink(target.label, target.site, term, target.className);
-    }
-
-    return buildBingIntentLink(target.label, term, target.queryPrefix || "", target.className);
-  }
-
-  function buildBingLink(label, query, className = "sbc-link-domestic") {
-    return buildStudyLink(label, query, `https://www.bing.com/search?q=${encodeURIComponent(query)}`, className);
-  }
-
-  function buildBingSiteLink(label, domain, query, className = "sbc-link-limited") {
-    const searchQuery = `site:${domain} ${query}`;
-
-    return buildStudyLink(
-      label,
-      searchQuery,
-      `https://www.bing.com/search?q=${encodeURIComponent(searchQuery)}`,
-      className,
-      query,
-    );
-  }
-
-  function buildBingIntentLink(label, query, intent, className) {
-    const searchQuery = `${query} ${intent}`.trim();
-
-    return buildStudyLink(
-      label,
-      searchQuery,
-      `https://www.bing.com/search?q=${encodeURIComponent(searchQuery)}`,
-      className,
-      query,
-    );
-  }
-
-  function buildBilibiliLink(query) {
-    return buildStudyLink(
-      "B站",
-      query,
-      `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`,
-      "sbc-link-domestic",
-    );
-  }
-
-  function buildBaiduBaikeLink(query) {
-    return buildStudyLink(
-      "百科",
-      query,
-      `https://baike.baidu.com/search/word?word=${encodeURIComponent(query)}`,
-      "sbc-link-domestic",
-    );
+    return buildStudyLink(target.label, query, target.url(query), target.className);
   }
 
   function buildSourceLink(query, labelQuery = query) {
     return buildStudyLink(
       "查出处",
-      labelQuery,
-      `https://www.bing.com/search?q=${encodeURIComponent(`"${query}"`)}`,
+      normalizeQuery(labelQuery),
+      SEARCH_TARGETS.bing.url(`"${query}"`),
       "sbc-link-domestic",
+      labelQuery,
     );
   }
 
   function buildStudyLink(site, query, url, className, labelQuery = query) {
-    const displayQuery = String(labelQuery || "").trim();
+    const displayQuery = normalizeQuery(labelQuery);
 
     return {
       site,
-      query: displayQuery,
+      query: normalizeQuery(query),
       label: formatStudyLinkLabel(site, displayQuery),
       className,
       url,
@@ -290,9 +229,9 @@
   }
 
   function buildDirectStudyLink(label, url) {
-    const displayLabel = String(
+    const displayLabel = normalizeLabel(
       isPlaceholderDirectLabel(label) ? getDirectUrlLabel(url) : label || getDirectUrlLabel(url) || "打开资料",
-    ).trim();
+    );
 
     return {
       site: displayLabel,
@@ -301,6 +240,43 @@
       className: getDirectLinkClassName(url),
       url,
     };
+  }
+
+  function buildTargetAliasMap(targets) {
+    return Object.entries(targets)
+      .flatMap(([target, config]) => config.aliases.map((alias) => [alias.toLowerCase(), target]))
+      .sort((left, right) => right[0].length - left[0].length);
+  }
+
+  function resolveTarget(rawTarget) {
+    return TARGET_ALIASES.find(([alias]) => alias === normalizeAlias(rawTarget))?.[1] || null;
+  }
+
+  function normalizeAlias(value) {
+    return String(value || "").normalize("NFKC").trim().toLowerCase();
+  }
+
+  function normalizeQuery(value) {
+    return String(value || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  }
+
+  function normalizeSearchTerm(value) {
+    let term = normalizeQuery(value)
+      .split(/[，,；;、|]+/)[0]
+      .replace(/\s+(?:和|与|及|以及)\s+.*$/, "")
+      .replace(/\s+(?:对比|比较|区别|差异|联系|关系|教程|证明|解释|含义)\b.*$/, "")
+      .trim();
+
+    if (!term) {
+      return "";
+    }
+
+    const parts = term.split(/\s+/).filter(Boolean);
+    return (parts[0] || "").replace(/[:：]+$/, "");
+  }
+
+  function normalizeLabel(value) {
+    return String(value || "").replace(/\s+/g, " ").trim().slice(0, 40);
   }
 
   function cleanDirectUrl(url) {
@@ -343,10 +319,6 @@
       return "维基百科";
     }
 
-    if (/baike\.baidu\.com$/.test(host)) {
-      return "百度百科";
-    }
-
     if (/bilibili\.com$/.test(host)) {
       return "B站";
     }
@@ -359,15 +331,13 @@
   }
 
   function formatStudyLinkLabel(site, query) {
-    const normalizedQuery = String(query || "").trim();
+    const normalizedQuery = normalizeQuery(query);
 
     if (!normalizedQuery) {
       return site;
     }
 
-    const displayQuery =
-      normalizedQuery.length > 38 ? `${normalizedQuery.slice(0, 38)}...` : normalizedQuery;
-
+    const displayQuery = normalizedQuery.length > 38 ? `${normalizedQuery.slice(0, 38)}...` : normalizedQuery;
     return `${site}：${displayQuery}`;
   }
 
@@ -376,7 +346,7 @@
     const seen = new Set();
 
     for (const rawQuery of queries) {
-      const query = String(rawQuery || "").trim();
+      const query = normalizeQuery(rawQuery);
       const key = query.toLowerCase();
 
       if (!query || seen.has(key)) {
