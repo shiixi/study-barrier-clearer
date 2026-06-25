@@ -20,7 +20,7 @@ from schemas import (
     StudyScanResponse,
     StudyTerm,
 )
-from session_store import add_followup_item, add_session_item
+from session_store import add_followup_item, add_session_item, has_session_item
 
 EXPLAIN_MAX_TOKENS = 900
 SCAN_MAX_TOKENS = 800
@@ -29,8 +29,19 @@ PARSE_ERROR_SUMMARY = "AI 返回格式暂时无法解析，请减少识别范围
 
 def generate_explanation(request: ExplainRequest) -> ExplainResponse:
     selected_text = _limit_input(request.selected_text.strip())
-    settings = get_ai_runtime_settings()
     followup_question = _extract_followup_question(selected_text)
+
+    if request.mode == "follow-up question" and request.followup_session_id and not has_session_item(
+        request.followup_session_id,
+    ):
+        return ExplainResponse(
+            answer="这条记录已经不在本次学习记录里了。请回到当前解释重新追问，或重新点一次“补基础”。",
+            learning_path=[],
+            pitfalls=[],
+            cached=False,
+            provider="local-missing-session",
+            search_queries=[],
+        )
 
     if request.mode == "follow-up question" and _is_low_signal_followup(followup_question):
         response = ExplainResponse(
@@ -43,6 +54,8 @@ def generate_explanation(request: ExplainRequest) -> ExplainResponse:
         )
 
         return _record_explanation_response(request, response, followup_question)
+
+    settings = get_ai_runtime_settings()
 
     if not settings.api_key:
         response = _build_missing_key_explanation(request, selected_text)
@@ -86,11 +99,13 @@ def _record_explanation_response(
     followup_question: str,
 ) -> ExplainResponse:
     if request.followup_session_id:
-        add_followup_item(
+        saved = add_followup_item(
             session_id=request.followup_session_id,
             question=followup_question,
             response=response,
         )
+        if not saved:
+            response.provider = f"{response.provider}-unlinked"
     elif request.save_session:
         add_session_item(request=request, response=response)
 
@@ -141,7 +156,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "\"term\":\"扫盲词\","
                 "\"question\":\"需要了解这个词涉及的哪类基础知识吗？\","
                 "\"brief\":\"一句话解释，不超过45个中文字\","
-                "\"search_queries\":[\"B站：特征值\",\"维基：投影法\",\"线性代数\"],"
+                "\"search_queries\":[],"
                 "\"priority\":1"
                 "}"
                 "]"
@@ -151,10 +166,7 @@ def scan_study_terms(request: StudyScanRequest) -> StudyScanResponse:
                 "- 不得根据页面标题或页面地址所属学科去补充该文本没有的概念。\n"
                 "- 若文本是残缺词组、虚词、连接片段、孤立助词/标点，或没有完整独立概念，terms 返回空数组。\n"
                 "- 宁缺毋滥；残缺词组、虚词、连接片段必须返回空 terms。\n"
-                "- search_queries 按本地 AI skill 生成；每条只允许一个核心词条、一个专名、一个公式名或一个资料页。\n"
-                "- 不要追加“含义、解释、教程、对比、方向、证明、几何意义”等限定词，不要把多个词条塞进同一条。\n"
-                "- 可以用入口名、直接 URL 或完整搜索短语；只有确信 URL 是稳定公开资料页时才给直接 URL，不要编造 URL。\n"
-                "- 给 URL 时冒号前写真实资料名或站点名，不要写“目标”“标题”“链接”“资料”这类占位词。\n"
+                "- search_queries 按本地 AI skill 生成，宁少勿滥。\n"
                 "- question 用“需要了解……”句式；brief 不超过 45 字。\n\n"
                 f"待识别文本：\n{source_text}"
             ),
@@ -236,7 +248,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "\"answer\":\"直接给用户看的追问回答\","
                     "\"learning_path\":[\"理解这个回答的脉络，1到3条\"],"
                     "\"pitfalls\":[\"学习中最可能卡住的问题或误区，1到3条\"],"
-                    "\"search_queries\":[\"B站：特征值\",\"维基：投影法\",\"线性代数\"]"
+                    "\"search_queries\":[]"
                     "}\n\n"
                     "请根据下面的原文、已有解释和追问作答：\n"
                     "- 先判断追问与原知识点的关系，但关系说明最多两句话。\n"
@@ -249,10 +261,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                     "- 不要使用 Markdown 大标题或复杂排版；如果用户要求代码，可以给简短代码片段。\n"
                     "- learning_path 要直接给用户分析理解脉络，说明应按什么顺序抓住这个问题。\n"
                     "- pitfalls 要指出学习中最可能卡住的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                    "- search_queries 按本地 AI skill 生成 1 到 3 个 query；每条只允许一个核心词条、一个专名、一个公式名或一个资料页。\n"
-                    "- 不要追加“含义、解释、教程、对比、方向、证明、几何意义”等限定词，不要把多个词条塞进同一条。\n"
-                    "- 可以用入口名、直接 URL 或完整搜索短语；只有确信 URL 是稳定公开资料页时才给直接 URL，不要编造 URL。\n"
-                    "- 给 URL 时冒号前写真实资料名或站点名，不要写“目标”“标题”“链接”“资料”这类占位词。\n"
+                    "- search_queries 按本地 AI skill 生成，宁少勿滥。\n"
                     "- answer 正文控制在 550 字以内。\n\n"
                     f"{selected_text}"
                 ),
@@ -276,7 +285,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "\"answer\":\"直接给用户看的简短解释\","
                 "\"learning_path\":[\"理解这段内容的脉络，1到3条\"],"
                 "\"pitfalls\":[\"学习中最可能卡住的问题或误区，1到3条\"],"
-                "\"search_queries\":[\"B站：特征值\",\"维基：投影法\",\"线性代数\"]"
+                "\"search_queries\":[]"
                 "}\n\n"
                 "请解释下面选中的内容。结构要求：\n"
                 "先用很少的话定位它是什么、为什么重要，不要长篇复述原文。\n"
@@ -287,10 +296,7 @@ def _build_explain_messages(request: ExplainRequest, selected_text: str) -> list
                 "涉及公式时直接写成可阅读的符号表达，例如 ω²=k/m、T=2π√(m/k)。\n"
                 "learning_path 要直接给用户分析理解脉络，说明先抓什么、再看什么、最后怎么用。\n"
                 "pitfalls 要指出学习中最可能遇到的问题、误区或容易混淆的点，不要泛泛而谈。\n"
-                "search_queries 按本地 AI skill 生成 1 到 3 个 query；每条只允许一个核心词条、一个专名、一个公式名或一个资料页。"
-                "不要追加“含义、解释、教程、对比、方向、证明、几何意义”等限定词，不要把多个词条塞进同一条。\n"
-                "可以用入口名、直接 URL 或完整搜索短语；只有确信 URL 是稳定公开资料页时才给直接 URL，不要编造 URL。"
-                "给 URL 时冒号前写真实资料名或站点名，不要写“目标”“标题”“链接”“资料”这类占位词。\n"
+                "search_queries 按本地 AI skill 生成，宁少勿滥。\n"
                 "answer 正文控制在 550 字以内。\n\n"
                 f"选中内容：\n{selected_text}"
             ),

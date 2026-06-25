@@ -52,6 +52,7 @@ class StudyScanResponse(BaseModel):
 
 class AiSettingsRequest(BaseModel):
     api_key: Optional[str] = None
+    clear_api_key: bool = False
     model: Optional[str] = None
     base_url: Optional[str] = None
     thinking: Optional[str] = Field(default=None, pattern="^(|enabled|disabled)$")

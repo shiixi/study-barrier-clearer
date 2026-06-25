@@ -10,7 +10,7 @@ import ai_settings
 import ai_skill
 import services
 import session_store
-from schemas import AiSettingsRequest, ExplainRequest
+from schemas import AiSettingsRequest, ExplainRequest, ExplainResponse
 
 
 class ServicesTest(unittest.TestCase):
@@ -75,6 +75,56 @@ class ServicesTest(unittest.TestCase):
         self.assertEqual(response.tone, "直观、少术语")
         self.assertIn("计算机科学", skill_prompt)
         self.assertIn("准备期末考试", skill_prompt)
+
+    def test_ai_settings_can_clear_saved_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings_path = Path(directory) / "ai_settings.json"
+
+            with (
+                patch.object(ai_settings, "DATA_DIR", Path(directory)),
+                patch.object(ai_settings, "AI_SETTINGS_PATH", settings_path),
+                patch.object(ai_settings, "DEEPSEEK_API_KEY", ""),
+            ):
+                ai_settings.save_ai_settings(AiSettingsRequest(api_key="sk-test"))
+                response = ai_settings.save_ai_settings(AiSettingsRequest(clear_api_key=True))
+
+        self.assertFalse(response.configured)
+        self.assertIsNone(response.key_hint)
+
+    def test_session_store_keeps_recent_items(self):
+        for index in range(session_store.MAX_SESSION_ITEMS + 2):
+            session_store.add_session_item(
+                request=ExplainRequest(selected_text=f"记录 {index}"),
+                response=ExplainResponse(
+                    answer="解释",
+                    cached=False,
+                    provider="test",
+                ),
+            )
+
+        session = session_store.get_session()
+
+        self.assertEqual(session.total, session_store.MAX_SESSION_ITEMS)
+        self.assertEqual(session.items[0].id, 3)
+        self.assertEqual(session.items[-1].id, session_store.MAX_SESSION_ITEMS + 2)
+
+    def test_missing_followup_session_does_not_call_ai(self):
+        with (
+            patch.object(services, "get_ai_runtime_settings") as runtime_settings,
+            patch.object(services, "_deepseek_chat") as deepseek_chat,
+        ):
+            response = services.generate_explanation(
+                ExplainRequest(
+                    selected_text="用户追问：继续讲",
+                    mode="follow-up question",
+                    save_session=False,
+                    followup_session_id=999,
+                ),
+            )
+
+        self.assertEqual(response.provider, "local-missing-session")
+        runtime_settings.assert_not_called()
+        deepseek_chat.assert_not_called()
 
     def test_user_profile_is_bounded_and_kept_with_long_custom_skill(self):
         with tempfile.TemporaryDirectory() as directory:

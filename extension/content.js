@@ -1,6 +1,5 @@
 const PANEL_ID = "sbc-floating-panel";
 const PANEL_LAYOUT_STORAGE_KEY = "sbcPanelLayout";
-const STUDY_PANEL_STATE_KEY = "sbcStudyPanelState";
 const PANEL_EDGE_MARGIN = 8;
 const PANEL_MIN_WIDTH = 280;
 const PANEL_MIN_HEIGHT = 260;
@@ -57,11 +56,9 @@ initPanel();
 document.addEventListener("selectionchange", scheduleRememberSelection);
 document.addEventListener("mouseup", scheduleRememberSelection, true);
 document.addEventListener("keyup", scheduleRememberSelection, true);
-window.addEventListener("pageshow", restoreStudyPanelSnapshot);
 
 function initPanel() {
   if (document.getElementById(PANEL_ID)) {
-    restoreStudyPanelSnapshot();
     return;
   }
 
@@ -127,8 +124,6 @@ function initPanel() {
   panel
     .querySelector('[data-role="study-links-button"]')
     .addEventListener("click", toggleStudyLinks);
-
-  restoreStudyPanelSnapshot();
 }
 
 function scheduleRememberSelection() {
@@ -395,7 +390,6 @@ function acceptSelectedText(text, statusText, options = {}) {
     scanRequestId += 1;
     lastStudyScanSnapshot = null;
     lastExplanationSnapshot = null;
-    clearStudyPanelSnapshot();
   }
 
   const nextSignature = options.signature || selectedText;
@@ -548,7 +542,6 @@ function renderExplanation(data) {
     });
   }
 
-  persistStudyPanelSnapshot();
 }
 
 function renderPendingExplanation(selectedText) {
@@ -982,7 +975,6 @@ function scanStudyTerms() {
   clearOverlayStack();
   lastStudyScanSnapshot = null;
   lastExplanationSnapshot = null;
-  clearStudyPanelSnapshot();
 
   const context = collectOneClickScanContext();
   clearPageSelection();
@@ -1157,6 +1149,28 @@ function renderAiSettingsForm(settings) {
   saveButton.textContent = "保存设置";
   actions.appendChild(saveButton);
 
+  if (settings.configured) {
+    const clearKeyButton = document.createElement("button");
+    clearKeyButton.className = "sbc-inline-button";
+    clearKeyButton.type = "button";
+    clearKeyButton.textContent = "清除密钥";
+    clearKeyButton.addEventListener("click", () => {
+      apiKeyInput.input.value = "";
+      saveAiSettingsFromForm({
+        apiKey: "",
+        clearApiKey: true,
+        model: modelInput.input.value,
+        baseUrl: baseUrlInput.input.value,
+        thinking: thinkingSelect.value,
+        grade: gradeInput.input.value,
+        major: majorInput.input.value,
+        studyGoal: studyGoalInput.input.value,
+        tone: toneInput.input.value,
+      });
+    });
+    actions.appendChild(clearKeyButton);
+  }
+
   form.appendChild(actions);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1195,7 +1209,8 @@ function createSettingsInput({ label, type, value = "", placeholder = "" }) {
 
 function saveAiSettingsFromForm(values) {
   const payload = {
-    api_key: values.apiKey.trim() || null,
+    api_key: values.clearApiKey ? "" : values.apiKey.trim() || null,
+    clear_api_key: Boolean(values.clearApiKey),
     model: values.model.trim() || "deepseek-v4-flash",
     base_url: values.baseUrl.trim() || "https://api.deepseek.com",
     thinking: values.thinking,
@@ -1434,7 +1449,6 @@ function renderStudyScan(data, context) {
     empty.className = "sbc-session-empty";
     empty.textContent = "暂时没有识别出可用扫盲词。若尚未配置 API Key，请点击“AI 设置”填写。";
     result.appendChild(empty);
-    persistStudyPanelSnapshot();
     return;
   }
 
@@ -1446,7 +1460,6 @@ function renderStudyScan(data, context) {
   }
 
   result.appendChild(list);
-  persistStudyPanelSnapshot();
 }
 
 function renderKeywordScanShell(selectedText) {
@@ -1493,7 +1506,6 @@ function resetStudyContextIfIdleView() {
   lastSelectionSignature = "";
   lastStudyScanSnapshot = null;
   lastExplanationSnapshot = null;
-  clearStudyPanelSnapshot();
   updateSourceTextButtonState();
   renderStudyStateShell("idle");
 }
@@ -1844,27 +1856,21 @@ function closeSourceText() {
 
 function toggleStudyLinks() {
   clearPageSelection();
-  clearOverlayStack();
+  const viewBeforeToggle = currentView;
   studyLinksEnabled = !studyLinksEnabled;
   updateStudyLinksToggle();
 
-  if (!studyLinksEnabled) {
-    currentView = "idle";
-    setText("result", "\u539f\u6587\u641c\u7d22\u5165\u53e3\u5df2\u5173\u95ed\u3002\u9009\u4e2d\u5185\u5bb9\u540e\u4ecd\u4f1a\u8bc6\u522b\u5173\u952e\u8bcd\uff0c\u4f46\u4e0d\u663e\u793a\u76f4\u63a5\u641c\u539f\u6587\u7684\u5165\u53e3\u3002");
+  if (lastStudyScanSnapshot && viewBeforeToggle === "scan-result") {
+    renderStudyScan(lastStudyScanSnapshot.data, lastStudyScanSnapshot.context);
     return;
   }
 
-  if (contextText.trim()) {
-    if (lastStudyScanSnapshot && currentView === "scan-result") {
-      renderStudyScan(lastStudyScanSnapshot.data, lastStudyScanSnapshot.context);
-    } else if (lastExplanationSnapshot && currentView === "explanation") {
-      renderExplanation(lastExplanationSnapshot);
-    } else {
-      renderStudyStateShell(contextSource);
-    }
-  } else {
-    renderStudyStateShell("idle");
+  if (lastExplanationSnapshot && viewBeforeToggle === "explanation") {
+    renderExplanation(lastExplanationSnapshot);
+    return;
   }
+
+  renderStudyStateShell(contextText.trim() ? contextSource : "idle");
 }
 
 function updateStudyLinksToggle() {
@@ -2358,84 +2364,6 @@ function createStudyAnchor(link) {
 
 function suppressSelectionReadForStudyLink() {
   ignoreSelectionUntil = Date.now() + 3000;
-}
-
-function clearStudyPanelSnapshot() {
-  try {
-    sessionStorage.removeItem(STUDY_PANEL_STATE_KEY);
-  } catch {}
-}
-
-function persistStudyPanelSnapshot() {
-  if (currentView !== "scan-result" && currentView !== "explanation") {
-    return;
-  }
-
-  const snapshot = {
-    pageUrl: location.href,
-    contextText,
-    contextSource,
-    currentView,
-    status: getRoleElement("status").textContent,
-    scan: lastStudyScanSnapshot,
-    explanation: lastExplanationSnapshot,
-  };
-
-  try {
-    sessionStorage.setItem(STUDY_PANEL_STATE_KEY, JSON.stringify(snapshot));
-  } catch {}
-}
-
-function restoreStudyPanelSnapshot() {
-  if (!document.getElementById(PANEL_ID)) {
-    return;
-  }
-
-  try {
-    const raw = sessionStorage.getItem(STUDY_PANEL_STATE_KEY);
-
-    if (!raw) {
-      return;
-    }
-
-    const snapshot = JSON.parse(raw);
-
-    if (snapshot.pageUrl !== location.href) {
-      return;
-    }
-
-    const result = getRoleElement("result");
-
-    if (snapshot.currentView === "scan-result" && result.querySelector(".sbc-ai-term-list")) {
-      return;
-    }
-
-    if (snapshot.currentView === "explanation" && result.querySelector(".sbc-answer")) {
-      return;
-    }
-
-    contextText = snapshot.contextText || "";
-    contextSource = snapshot.contextSource || "idle";
-
-    if (snapshot.status) {
-      setStatus(snapshot.status);
-    }
-
-    updateSourceTextButtonState();
-
-    if (snapshot.currentView === "scan-result" && snapshot.scan) {
-      currentView = "scan-result";
-      lastStudyScanSnapshot = snapshot.scan;
-      renderStudyScan(snapshot.scan.data, snapshot.scan.context);
-      return;
-    }
-
-    if (snapshot.currentView === "explanation" && snapshot.explanation) {
-      currentView = "explanation";
-      lastExplanationSnapshot = snapshot.explanation;
-      renderExplanation(snapshot.explanation);
-    }
-  } catch {}
 }
 
 function compactText(text) {

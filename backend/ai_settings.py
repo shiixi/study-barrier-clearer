@@ -60,7 +60,7 @@ def save_ai_settings(request: AiSettingsRequest) -> AiSettingsResponse:
     current = _read_settings_file()
 
     next_settings = {
-        "api_key": _choose_value(request.api_key, current.get("api_key")),
+        "api_key": "" if request.clear_api_key else _choose_value(request.api_key, current.get("api_key")),
         "model": _choose_value(request.model, current.get("model") or DEEPSEEK_MODEL),
         "base_url": _choose_value(request.base_url, current.get("base_url") or DEEPSEEK_BASE_URL).rstrip("/"),
         "thinking": _choose_value(request.thinking, current.get("thinking") or DEEPSEEK_THINKING).lower(),

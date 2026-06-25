@@ -4,12 +4,10 @@
   "version": "0.1.0",
   "description": "网页选中文本后的本地辅学浮窗。",
   "permissions": [
-    "storage",
-    "declarativeNetRequest"
+    "storage"
   ],
   "host_permissions": [
-    "http://127.0.0.1:8765/*",
-    "<all_urls>"
+    "http://127.0.0.1:8765/*"
   ],
   "background": {
     "service_worker": "background.js"
