@@ -104,12 +104,6 @@
       return null;
     }
 
-    const directLink = parseDirectSearchLink(text);
-
-    if (directLink) {
-      return directLink;
-    }
-
     const colonTarget = parseColonTarget(text);
 
     if (colonTarget) {
@@ -168,32 +162,9 @@
     return lowered.length === alias.length || /^[:：\s]/.test(lowered.slice(alias.length, alias.length + 1));
   }
 
-  function parseDirectSearchLink(text) {
-    const match = text.match(/https?:\/\/[^\s<>"']+/i);
-
-    if (!match) {
-      return null;
-    }
-
-    const url = cleanDirectUrl(match[0]);
-
-    if (!isSafeHttpUrl(url)) {
-      return null;
-    }
-
-    const rawLabel = text.slice(0, match.index).replace(/[|:：\-\s]+$/, "").trim();
-    const label = isPlaceholderDirectLabel(rawLabel) ? getDirectUrlLabel(url) : rawLabel || getDirectUrlLabel(url);
-
-    return { url, label, query: label || url };
-  }
-
   function buildTargetLink(parsed) {
     if (!parsed) {
       return null;
-    }
-
-    if (parsed.url) {
-      return buildDirectStudyLink(parsed.label, parsed.url);
     }
 
     const target = SEARCH_TARGETS[parsed.target] || SEARCH_TARGETS.bing;
@@ -224,20 +195,6 @@
       query: normalizeQuery(query),
       label: formatStudyLinkLabel(site, displayQuery),
       className,
-      url,
-    };
-  }
-
-  function buildDirectStudyLink(label, url) {
-    const displayLabel = normalizeLabel(
-      isPlaceholderDirectLabel(label) ? getDirectUrlLabel(url) : label || getDirectUrlLabel(url) || "打开资料",
-    );
-
-    return {
-      site: displayLabel,
-      query: "",
-      label: displayLabel,
-      className: getDirectLinkClassName(url),
       url,
     };
   }
@@ -273,61 +230,6 @@
 
     const parts = term.split(/\s+/).filter(Boolean);
     return (parts[0] || "").replace(/[:：]+$/, "");
-  }
-
-  function normalizeLabel(value) {
-    return String(value || "").replace(/\s+/g, " ").trim().slice(0, 40);
-  }
-
-  function cleanDirectUrl(url) {
-    return String(url || "").replace(/[，。；;、)）]+$/, "");
-  }
-
-  function isSafeHttpUrl(url) {
-    try {
-      const parsed = new URL(url);
-      return parsed.protocol === "http:" || parsed.protocol === "https:";
-    } catch {
-      return false;
-    }
-  }
-
-  function getUrlHost(url) {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  }
-
-  function getDirectLinkClassName(url) {
-    const host = getUrlHost(url);
-
-    return /(^|\.)((bilibili|baidu|bing|zhihu|csdn|cnki|douban|qq|163)\.com|gov\.cn|edu\.cn)$/.test(host)
-      ? "sbc-link-domestic"
-      : "sbc-link-limited";
-  }
-
-  function isPlaceholderDirectLabel(label) {
-    return /^(标题|链接|资料|资料名|站点名|真实站点名|网址|url)$/i.test(String(label || "").trim());
-  }
-
-  function getDirectUrlLabel(url) {
-    const host = getUrlHost(url);
-
-    if (/wikipedia\.org$/.test(host)) {
-      return "维基百科";
-    }
-
-    if (/bilibili\.com$/.test(host)) {
-      return "B站";
-    }
-
-    if (/gov\.cn$/.test(host)) {
-      return "中国政府网";
-    }
-
-    return host;
   }
 
   function formatStudyLinkLabel(site, query) {

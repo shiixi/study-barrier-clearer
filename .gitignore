@@ -1,24 +1,16 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# Environment secrets
+# Local secrets
 .env
 .env.*
 
 # Local runtime data
-data/*
-!data/.gitkeep
-*.db
-*.sqlite
+data/
 *.log
 
-# Node / extension build
+# Extension packaging / dependencies
 node_modules/
 dist/
 build/
+*.crx
 
 # OS / editor
 .DS_Store

@@ -2,12 +2,16 @@
   "manifest_version": 3,
   "name": "实时辅学",
   "version": "0.1.0",
-  "description": "网页选中文本后的本地辅学浮窗。",
+  "description": "网页和 PDF 选中文本后的实时辅学浮窗。",
   "permissions": [
-    "storage"
+    "storage",
+    "tabs",
+    "webRequest"
   ],
   "host_permissions": [
-    "http://127.0.0.1:8765/*"
+    "http://*/*",
+    "https://*/*",
+    "file:///*"
   ],
   "background": {
     "service_worker": "background.js"

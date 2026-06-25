@@ -3,7 +3,6 @@ const PANEL_LAYOUT_STORAGE_KEY = "sbcPanelLayout";
 const PANEL_EDGE_MARGIN = 8;
 const PANEL_MIN_WIDTH = 280;
 const PANEL_MIN_HEIGHT = 260;
-const DEFAULT_STUDY_LINKS_ENABLED = true;
 const AI_SELECTED_CONTEXT_LIMIT = 1800;
 const AI_ONE_CLICK_CONTEXT_LIMIT = 2800;
 const AI_FOLLOWUP_SOURCE_LIMIT = 650;
@@ -29,7 +28,8 @@ let lastStudyScanSnapshot = null;
 let lastExplanationSnapshot = null;
 let lastSelectionSignature = "";
 let currentView = "keyword-scan";
-let studyLinksEnabled = DEFAULT_STUDY_LINKS_ENABLED;
+let interfaceLocked = false;
+let panelCollapsed = false;
 let selectionReadTimer = 0;
 let ignoreSelectionUntil = 0;
 let viewStack = [];
@@ -48,10 +48,6 @@ function formatStudyLinkLabel(site, query) {
   return globalThis.SBCStudyLinks?.formatStudyLinkLabel(site, query) ?? site;
 }
 
-function shouldShowStudyLinks() {
-  return studyLinksEnabled;
-}
-
 initPanel();
 document.addEventListener("selectionchange", scheduleRememberSelection);
 document.addEventListener("mouseup", scheduleRememberSelection, true);
@@ -66,7 +62,12 @@ function initPanel() {
   panel.id = PANEL_ID;
   panel.innerHTML = `
     <div class="sbc-header">
-      <span class="sbc-title" data-role="drag-handle">\u5b9e\u65f6\u8f85\u5b66</span>
+      <span class="sbc-title-group">
+        <span class="sbc-title" data-role="drag-handle">\u5b9e\u65f6\u8f85\u5b66</span>
+        <button class="sbc-collapse-button" type="button" data-role="collapse-button" title="\u4e00\u952e\u9690\u85cf" aria-expanded="true">
+          \u9690\u85cf
+        </button>
+      </span>
       <span class="sbc-status" data-role="status">\u5f85\u9009\u4e2d</span>
     </div>
     <button class="sbc-primary" type="button" data-role="explain-button">
@@ -79,13 +80,13 @@ function initPanel() {
       \u7c98\u8d34\u6587\u672c
     </button>
     <button class="sbc-secondary" type="button" data-role="session-button">
-      \u672c\u6b21\u8bb0\u5f55
+      学习记录
     </button>
     <button class="sbc-secondary" type="button" data-role="ai-settings-button">
       AI \u8bbe\u7f6e
     </button>
-    <button class="sbc-secondary sbc-toggle-on" type="button" data-role="study-links-button">
-      \u5b66\u4e60\u94fe\u63a5\uff1a\u5f00
+    <button class="sbc-secondary" type="button" data-role="lock-button">
+      \u9501\u5b9a\u754c\u9762
     </button>
     <div class="sbc-result-toolbar">
       <button class="sbc-source-text-chip" type="button" data-role="source-text-button" disabled>
@@ -96,6 +97,16 @@ function initPanel() {
   `;
 
   document.documentElement.appendChild(panel);
+  panel.addEventListener("pointerdown", guardLockedPanelEvent, true);
+  panel.addEventListener("click", guardLockedPanelEvent, true);
+  panel.addEventListener("keydown", guardLockedPanelEvent, true);
+  panel.addEventListener("input", guardLockedPanelEvent, true);
+  panel.addEventListener("paste", guardLockedPanelEvent, true);
+  panel.addEventListener("submit", guardLockedPanelEvent, true);
+  panel.addEventListener("wheel", guardLockedPanelEvent, {
+    capture: true,
+    passive: false,
+  });
   panel.addEventListener("pointerdown", suppressSelectionReadBriefly, true);
   panel.addEventListener("click", suppressSelectionReadBriefly, true);
   restorePanelLayout(panel);
@@ -103,6 +114,18 @@ function initPanel() {
   enablePanelResize(panel);
   window.addEventListener("resize", () => keepPanelInViewport(panel));
 
+  panel
+    .querySelector('[data-role="collapse-button"]')
+    .addEventListener("click", togglePanelCollapsed);
+  panel.querySelector(".sbc-header").addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+
+    if (!panelCollapsed || target?.closest('[data-role="collapse-button"]')) {
+      return;
+    }
+
+    togglePanelCollapsed();
+  });
   panel
     .querySelector('[data-role="explain-button"]')
     .addEventListener("click", explainSelection);
@@ -122,17 +145,46 @@ function initPanel() {
     .querySelector('[data-role="ai-settings-button"]')
     .addEventListener("click", showAiSettings);
   panel
-    .querySelector('[data-role="study-links-button"]')
-    .addEventListener("click", toggleStudyLinks);
+    .querySelector('[data-role="lock-button"]')
+    .addEventListener("click", toggleInterfaceLock);
+}
+
+function guardLockedPanelEvent(event) {
+  if (!interfaceLocked || isAllowedWhileLocked(event.target)) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  setStatus("界面已锁定");
+}
+
+function isAllowedWhileLocked(target) {
+  const element = target instanceof Element ? target : target?.parentElement;
+
+  if (!element) {
+    return false;
+  }
+
+  return Boolean(
+    element.closest('[data-role="collapse-button"]') ||
+      element.closest('[data-role="lock-button"]') ||
+      element.closest(".sbc-followup") ||
+      element.closest("a.sbc-study-link-line"),
+  );
 }
 
 function scheduleRememberSelection() {
+  if (interfaceLocked || panelCollapsed) {
+    return;
+  }
+
   clearTimeout(selectionReadTimer);
   selectionReadTimer = window.setTimeout(rememberSelection, 80);
 }
 
 function rememberSelection() {
-  if (Date.now() < ignoreSelectionUntil) {
+  if (interfaceLocked || panelCollapsed || Date.now() < ignoreSelectionUntil) {
     return;
   }
 
@@ -380,6 +432,10 @@ function setContextText(text, statusText, source = contextSource) {
 }
 
 function acceptSelectedText(text, statusText, options = {}) {
+  if (interfaceLocked || panelCollapsed) {
+    return;
+  }
+
   const selectedText = toReadableSearchText(text);
 
   if (!selectedText) {
@@ -535,12 +591,10 @@ function renderExplanation(data) {
   renderLearningAnalysis(result, data);
   renderFollowupChat(result, data);
 
-  if (shouldShowStudyLinks()) {
-    renderStudyQueryLinksSection(result, data.search_queries, {
-      fallbackText: contextText,
-      titleText: "继续查资料",
-    });
-  }
+  renderStudyQueryLinksSection(result, data.search_queries, {
+    fallbackText: contextText,
+    titleText: "继续查资料",
+  });
 
 }
 
@@ -557,10 +611,6 @@ function renderPendingExplanation(selectedText) {
 }
 
 function renderPendingSourceLink(result, selectedText) {
-  if (!shouldShowStudyLinks()) {
-    return;
-  }
-
   const normalizedText = toReadableSearchText(selectedText);
 
   if (!normalizedText) {
@@ -1221,6 +1271,8 @@ function saveAiSettingsFromForm(values) {
   };
 
   setStatus("保存中");
+  const requestId = aiSettingsRequestId + 1;
+  aiSettingsRequestId = requestId;
 
   chrome.runtime.sendMessage(
     {
@@ -1228,6 +1280,10 @@ function saveAiSettingsFromForm(values) {
       payload,
     },
     (response) => {
+      if (requestId !== aiSettingsRequestId || interfaceLocked || panelCollapsed) {
+        return;
+      }
+
       if (chrome.runtime.lastError) {
         setStatus("错误");
         updateAiSettingsToggle(false);
@@ -1488,6 +1544,8 @@ function renderStudyStateShell(source) {
 
 function resetStudyContextIfIdleView() {
   if (
+    interfaceLocked ||
+    panelCollapsed ||
     LOCKED_SELECTION_VIEWS.has(currentView) ||
     currentView === "scan-result" ||
     currentView === "explanation" ||
@@ -1535,10 +1593,8 @@ function createStudyTermItem(term) {
   const links = document.createElement("div");
   links.className = "sbc-study-links";
 
-  if (shouldShowStudyLinks()) {
-    for (const link of buildStudyLinksForTerm(term)) {
-      links.appendChild(createStudyAnchor(link));
-    }
+  for (const link of buildStudyLinksForTerm(term)) {
+    links.appendChild(createStudyAnchor(link));
   }
 
   item.appendChild(links);
@@ -1604,7 +1660,7 @@ function loadSession() {
   setStatus("\u8bfb\u53d6\u4e2d");
   updateSessionToggle(true);
   currentView = "session";
-  setText("result", "\u6b63\u5728\u8bfb\u53d6\u672c\u6b21\u8bb0\u5f55...");
+  setText("result", "正在读取学习记录...");
 
   chrome.runtime.sendMessage(
     {
@@ -1627,11 +1683,11 @@ function loadSession() {
         setStatus("\u9519\u8bef");
         updateSessionToggle(false);
         currentView = "error";
-        setText("result", response?.error || "\u8bfb\u53d6\u672c\u6b21\u8bb0\u5f55\u5931\u8d25\u3002");
+        setText("result", response?.error || "读取学习记录失败。");
         return;
       }
 
-      setStatus("\u672c\u6b21\u8bb0\u5f55");
+      setStatus("学习记录");
       currentView = "session";
       renderSession(response.data);
     },
@@ -1643,7 +1699,7 @@ function closeSession() {
   restorePreviousView({
     view: "idle",
     status: "待选中",
-    text: "本次记录已关闭。选中网页内容后，这里会显示学习链接。",
+    text: "学习记录已关闭。选中网页内容后，这里会显示学习链接。",
   });
 }
 
@@ -1658,12 +1714,12 @@ function renderSession(data) {
 
   result.textContent = "";
   currentView = "session";
-  setStatus("\u672c\u6b21\u8bb0\u5f55");
+  setStatus("学习记录");
   updateSessionToggle(true);
 
   const summary = document.createElement("p");
   summary.className = "sbc-session-summary";
-  summary.textContent = `\u672c\u6b21\u8bb0\u5f55\uff1a${data.total ?? items.length} \u6761`;
+  summary.textContent = `学习记录：${data.total ?? items.length} 条`;
   result.appendChild(summary);
 
   if (latestItems.length === 0) {
@@ -1854,29 +1910,70 @@ function closeSourceText() {
   });
 }
 
-function toggleStudyLinks() {
-  clearPageSelection();
-  const viewBeforeToggle = currentView;
-  studyLinksEnabled = !studyLinksEnabled;
-  updateStudyLinksToggle();
+function toggleInterfaceLock() {
+  interfaceLocked = !interfaceLocked;
 
-  if (lastStudyScanSnapshot && viewBeforeToggle === "scan-result") {
-    renderStudyScan(lastStudyScanSnapshot.data, lastStudyScanSnapshot.context);
-    return;
+  if (interfaceLocked) {
+    clearTimeout(selectionReadTimer);
+    selectionReadTimer = 0;
+    invalidateLockedViewRequests();
   }
 
-  if (lastExplanationSnapshot && viewBeforeToggle === "explanation") {
-    renderExplanation(lastExplanationSnapshot);
-    return;
-  }
-
-  renderStudyStateShell(contextText.trim() ? contextSource : "idle");
+  updateInterfaceLockToggle();
+  setStatus(interfaceLocked ? "界面已锁定" : "已解除锁定");
 }
 
-function updateStudyLinksToggle() {
-  const button = getRoleElement("study-links-button");
-  button.textContent = studyLinksEnabled ? "\u5b66\u4e60\u94fe\u63a5\uff1a\u5f00" : "\u5b66\u4e60\u94fe\u63a5\uff1a\u5173";
-  button.classList.toggle("sbc-toggle-on", studyLinksEnabled);
+function togglePanelCollapsed() {
+  panelCollapsed = !panelCollapsed;
+
+  if (panelCollapsed) {
+    clearTimeout(selectionReadTimer);
+    selectionReadTimer = 0;
+    invalidateCollapsedViewRequests();
+  }
+
+  updatePanelCollapsedToggle();
+}
+
+function invalidateCollapsedViewRequests() {
+  scanRequestId += 1;
+  explanationRequestId += 1;
+  aiSettingsRequestId += 1;
+  sessionRequestId += 1;
+}
+
+function invalidateLockedViewRequests() {
+  scanRequestId += 1;
+  explanationRequestId += 1;
+  aiSettingsRequestId += 1;
+  sessionRequestId += 1;
+}
+
+function updateInterfaceLockToggle() {
+  const button = getRoleElement("lock-button");
+  const panel = document.getElementById(PANEL_ID);
+
+  if (!button) {
+    return;
+  }
+
+  button.textContent = interfaceLocked ? "解除锁定" : "锁定界面";
+  button.classList.toggle("sbc-toggle-on", interfaceLocked);
+  panel?.classList.toggle("sbc-ui-locked", interfaceLocked);
+}
+
+function updatePanelCollapsedToggle() {
+  const button = getRoleElement("collapse-button");
+  const panel = document.getElementById(PANEL_ID);
+
+  if (!button) {
+    return;
+  }
+
+  button.textContent = panelCollapsed ? "展开" : "隐藏";
+  button.title = panelCollapsed ? "展开浮窗" : "一键隐藏";
+  button.setAttribute("aria-expanded", String(!panelCollapsed));
+  panel?.classList.toggle("sbc-panel-collapsed", panelCollapsed);
 }
 
 function updateAiSettingsToggle(isOpen) {
@@ -1887,7 +1984,7 @@ function updateAiSettingsToggle(isOpen) {
 
 function updateSessionToggle(isOpen) {
   const button = getRoleElement("session-button");
-  button.textContent = isOpen ? "关闭记录" : "本次记录";
+  button.textContent = isOpen ? "关闭记录" : "学习记录";
   button.classList.toggle("sbc-toggle-on", isOpen);
 }
 
@@ -1986,10 +2083,6 @@ function clearPageSelection() {
 }
 
 function renderStudyLinksSection(result, selectedText, options = {}) {
-  if (!shouldShowStudyLinks()) {
-    return;
-  }
-
   const exactSearchText = options.includeExactSearch
     ? toReadableSearchText(selectedText)
     : "";
@@ -2042,10 +2135,6 @@ function renderStudyLinksSection(result, selectedText, options = {}) {
 }
 
 function renderStudyQueryLinksSection(result, searchQueries, options = {}) {
-  if (!shouldShowStudyLinks()) {
-    return;
-  }
-
   const queries = Array.isArray(searchQueries)
     ? searchQueries
         .map((query) => toReadableSearchText(String(query || "")))
@@ -2459,11 +2548,15 @@ function enablePanelDrag(panel) {
 }
 
 function enablePanelResize(panel) {
-  panel.addEventListener("pointerup", () => savePanelLayout(panel));
+  panel.addEventListener("pointerup", () => {
+    if (!panelCollapsed) {
+      savePanelLayout(panel);
+    }
+  });
 }
 
 function savePanelLayout(panel) {
-  if (!canUseExtensionStorage()) {
+  if (panelCollapsed || !canUseExtensionStorage()) {
     return;
   }
 
@@ -2479,6 +2572,10 @@ function savePanelLayout(panel) {
 }
 
 function keepPanelInViewport(panel) {
+  if (panelCollapsed) {
+    return;
+  }
+
   const rect = panel.getBoundingClientRect();
   const width = Math.min(rect.width, window.innerWidth - PANEL_EDGE_MARGIN * 2);
   const height = Math.min(rect.height, window.innerHeight - PANEL_EDGE_MARGIN * 2);

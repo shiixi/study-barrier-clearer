@@ -35,7 +35,6 @@ async function main() {
 
   nameLabel.textContent = decodeURIComponent(fileUrl.split("/").pop() || "PDF");
   setStatus("加载中");
-  console.info("[SBC] 准备加载 PDF：", fileUrl);
 
   if (fileUrl.startsWith("file:") && !(await canFetch(fileUrl))) {
     setStatus("无文件权限");
@@ -49,6 +48,7 @@ async function main() {
   try {
     const loadingTask = getDocument({
       url: fileUrl,
+      withCredentials: true,
       cMapUrl: `${VENDOR_BASE}cmaps/`,
       cMapPacked: true,
       wasmUrl: `${VENDOR_BASE}wasm/`,
@@ -58,7 +58,6 @@ async function main() {
     pdfDoc = await loadingTask.promise;
   } catch (error) {
     setStatus("加载失败");
-    console.error("[SBC] 加载 PDF 失败：", error);
     showLoadError(fileUrl, `${error?.name || "Error"}: ${error?.message || error}`);
     return;
   }
