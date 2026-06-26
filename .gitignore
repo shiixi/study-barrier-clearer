@@ -3,6 +3,7 @@
 .env.*
 
 # Local runtime data
+.agents/
 data/
 *.log
 
